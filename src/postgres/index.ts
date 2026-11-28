@@ -8,7 +8,6 @@ type Kind = "pages" | "posts";
 type Content = Record<string, string | number | ImageValue>;
 export interface Scope {
   entryId: string;
-  /** null selects shared fields. */
   locale: string | null;
 }
 export interface Snapshot {
@@ -49,7 +48,7 @@ export function openStore(config: SiteConfig, url: string) {
       throw new Error("Unknown model: " + model);
     return definitions[model];
   }
-  async function edit<T>(
+  async function withLockedDraft<T>(
     scope: Scope,
     expected: number,
     operation: (
@@ -61,7 +60,6 @@ export function openStore(config: SiteConfig, url: string) {
   ) {
     const key = scopeKey(scope);
     return transaction(pool, async (client) => {
-      // Serialize all scopes of one entry, including their first writes.
       const entry = (
         await client.query<{ kind: Kind; model: string }>(
           "SELECT kind, model FROM cms_entries WHERE id=$1 FOR UPDATE",
@@ -124,7 +122,7 @@ export function openStore(config: SiteConfig, url: string) {
       return rows[0] ?? null;
     },
     saveDraft(scope: Scope, expected: number, snapshot: Snapshot) {
-      return edit(scope, expected, async (client, key, fields) => {
+      return withLockedDraft(scope, expected, async (client, key, fields) => {
         validateContent(
           fields,
           scope.locale === null ? "shared" : "localized",
@@ -144,7 +142,7 @@ export function openStore(config: SiteConfig, url: string) {
       });
     },
     publish(scope: Scope, expected: number) {
-      return edit(scope, expected, async (client, key, fields, draft) => {
+      return withLockedDraft(scope, expected, async (client, key, fields, draft) => {
         if (!draft) throw new Error("Missing draft");
         validateContent(
           fields,
@@ -210,7 +208,7 @@ export function openStore(config: SiteConfig, url: string) {
       ).rows;
     },
     restoreDraft(scope: Scope, expected: number, publication: number) {
-      return edit(scope, expected, async (client, key, fields) => {
+      return withLockedDraft(scope, expected, async (client, key, fields) => {
         const snapshot = (
           await client.query<Snapshot>(
             "SELECT content,path FROM cms_history WHERE entry_id=$1 AND scope=$2 AND revision=$3",

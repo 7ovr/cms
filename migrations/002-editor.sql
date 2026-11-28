@@ -13,7 +13,6 @@ CREATE TABLE cms_session (
   "createdAt" timestamptz NOT NULL, "updatedAt" timestamptz NOT NULL
 );
 CREATE INDEX cms_session_editor ON cms_session("userId");
--- Better Auth validates its complete core schema during initialization.
 CREATE TABLE cms_auth_account (
   id text PRIMARY KEY, "accountId" text NOT NULL, "providerId" text NOT NULL,
   "userId" text NOT NULL REFERENCES cms_editor(id), "accessToken" text,

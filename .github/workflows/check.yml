@@ -32,7 +32,7 @@ jobs:
           consumer=$(mktemp -d)
           npm pack --pack-destination "$consumer"
           tsc="$PWD/node_modules/typescript/bin/tsc"
-          cp tests/consumer.mts "$consumer/check.mts"
+          cp src/index.test.mts "$consumer/check.mts"
           cd "$consumer"
           npm init -y
           npm install --ignore-scripts --no-audit --no-fund ./*.tgz

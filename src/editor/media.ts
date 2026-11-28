@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { put } from "@vercel/blob";
 import type { Pool } from "pg";
 
-const limit = 3 * 1024 * 1024;
+const maxUploadBytes = 3 * 1024 * 1024;
 
 async function imageBody(request: Request) {
   const reader = request.body?.getReader();
@@ -15,7 +15,7 @@ async function imageBody(request: Request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > limit) {
+      if (size > maxUploadBytes) {
         await reader.cancel();
         throw new Error("Image exceeds 3 MiB");
       }
@@ -38,7 +38,6 @@ export async function uploadImage(pool: Pool, token: string, request: Request) {
   const { data, info } = await input.rotate().webp().toBuffer({ resolveWithObject: true });
   const id = randomUUID();
   const pathname = "cms/media/" + id + ".webp";
-  // Reserve the immutable key before uploading so a failed final write leaves a traceable asset.
   await pool.query(
     "INSERT INTO cms_media(id,pathname,width,height,bytes) VALUES ($1,$2,$3,$4,$5)",
     [id, pathname, info.width, info.height, data.length],

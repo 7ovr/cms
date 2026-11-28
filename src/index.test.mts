@@ -14,9 +14,10 @@ const site = defineConfig({
 
 type Article = ContentValues<typeof site.posts.article>;
 const minimal: Article = { title: "Titel" };
-// @ts-expect-error A published article requires a title.
-const missing: Article = {};
-// @ts-expect-error Numeric fields accept numbers.
-const invalid: Article = { title: "Titel", priority: "high" };
-export { minimal, missing, invalid, openEditor };
+type AssertFalse<Value extends false> = Value;
+export type RejectsMissingTitle = AssertFalse<{} extends Article ? true : false>;
+export type RejectsTextPriority = AssertFalse<
+  { title: string; priority: string } extends Article ? true : false
+>;
+export { minimal, openEditor };
 createRouteIndex(site, []);

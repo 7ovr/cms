@@ -47,20 +47,19 @@ test(
   "editor sessions protect drafts and persistent image publications",
   { skip: !databaseUrl },
   async (t) => {
-    // Isolate login counters from other tests and previous runs.
-    const schema = "cms_test_" + randomBytes(12).toString("hex");
+    const testSchema = "cms_test_" + randomBytes(12).toString("hex");
     const admin = new Client({ connectionString: databaseUrl });
     await admin.connect();
-    await admin.query("CREATE SCHEMA " + schema);
+    await admin.query("CREATE SCHEMA " + testSchema);
     t.after(async () => {
       try {
-        await admin.query("DROP SCHEMA " + schema + " CASCADE");
+        await admin.query("DROP SCHEMA " + testSchema + " CASCADE");
       } finally {
         await admin.end();
       }
     });
     const isolated = new URL(databaseUrl);
-    isolated.searchParams.set("options", "-c search_path=" + schema);
+    isolated.searchParams.set("options", "-c search_path=" + testSchema);
     const testUrl = isolated.href;
     await migrate(testUrl);
     const password = randomUUID();
@@ -232,12 +231,14 @@ test(
       for (let index = 0; index < 10; index++)
         assert.equal((await login(editor, "wrong", headers)).status, 401);
       assert.equal((await login(rotated, nextPassword, headers)).status, 429);
-      await admin.query("UPDATE " + schema + ".cms_login_limits SET attempts=60 WHERE key='site'");
+      await admin.query(
+        "UPDATE " + testSchema + ".cms_login_limits SET attempts=60 WHERE key='site'",
+      );
       assert.equal(
         (await login(rotated, nextPassword, { "x-vercel-forwarded-for": "192.0.2.2" })).status,
         429,
       );
-      await admin.query("UPDATE " + schema + ".cms_login_limits SET expires_at=now()");
+      await admin.query("UPDATE " + testSchema + ".cms_login_limits SET expires_at=now()");
       assert.equal((await login(rotated, nextPassword, headers)).status, 200);
     } finally {
       if (previousVercel === undefined) delete process.env.VERCEL;

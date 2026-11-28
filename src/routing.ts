@@ -3,7 +3,6 @@ import type { SiteConfig } from "./schema.js";
 export interface PublishedRoute {
   readonly entryId: string;
   readonly locale: string;
-  /** Locale-relative pathname, including any collection base. */
   readonly path: string;
 }
 

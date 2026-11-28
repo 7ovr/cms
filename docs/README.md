@@ -2,6 +2,11 @@
 
 Each file describes one rule and its acceptance test.
 
+- [Test Location](development/test-location.md)
+- [File Naming](development/file-naming.md)
+- [Code Clarity](development/code-clarity.md)
+- [Testable Code](development/testable-code.md)
+
 - [Package Visibility](distribution/package-visibility.md)
 - [Supported Locales](localization/supported-locales.md)
 - [Default Locale](localization/default-locale.md)

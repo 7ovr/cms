@@ -24,35 +24,35 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
       await Promise.all([store.close(), pool.end()]);
     },
     async readDraft(request: Request, scope: Scope) {
-      await auth.authorize(request, false);
+      await auth.authorize(request, "GET");
       return store.readDraft(scope);
     },
     async readPreview(request: Request, scope: Scope) {
-      await auth.authorize(request, false);
+      await auth.authorize(request, "GET");
       return store.readPreview(scope);
     },
     async history(request: Request, scope: Scope) {
-      await auth.authorize(request, false);
+      await auth.authorize(request, "GET");
       return store.history(scope);
     },
     async createEntry(request: Request, kind: "pages" | "posts", model: string) {
-      await auth.authorize(request, true);
+      await auth.authorize(request, "POST");
       return store.createEntry(kind, model);
     },
     async saveDraft(request: Request, scope: Scope, expected: number, snapshot: Snapshot) {
-      await auth.authorize(request, true);
+      await auth.authorize(request, "POST");
       return store.saveDraft(scope, expected, snapshot);
     },
     async publish(request: Request, scope: Scope, expected: number) {
-      await auth.authorize(request, true);
+      await auth.authorize(request, "POST");
       return store.publish(scope, expected);
     },
     async restoreDraft(request: Request, scope: Scope, expected: number, revision: number) {
-      await auth.authorize(request, true);
+      await auth.authorize(request, "POST");
       return store.restoreDraft(scope, expected, revision);
     },
     async uploadImage(request: Request) {
-      await auth.authorize(request, true);
+      await auth.authorize(request, "POST");
       return uploadImage(pool, options.blobToken, request);
     },
   };

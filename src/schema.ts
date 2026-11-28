@@ -78,7 +78,6 @@ export function defineConfig<const C extends SiteConfig>(config: C): C {
   return config;
 }
 
-// Validate one complete scope snapshot. Drafts can omit required values.
 export function validateContent(
   fields: Fields,
   scope: "shared" | "localized",

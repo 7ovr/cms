@@ -13,7 +13,6 @@ const basePath = "/api/cms/auth";
 
 async function limitPasswordAttempts(pool: Pool, secret: string, headers: Headers | undefined) {
   const buckets: [string, number][] = [["site", 60]];
-  // Only trust Vercel's forwarded address on a Vercel deployment.
   const address =
     process.env.VERCEL === "1"
       ? headers?.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
@@ -65,7 +64,6 @@ export function createEditorAuth(options: EditorOptions, pool: Pool) {
       cookieCache: { enabled: false },
     },
     advanced: { cookiePrefix: "cms-editor", useSecureCookies: site.protocol === "https:" },
-    // The login endpoint below applies an atomic database limit across instances.
     rateLimit: { enabled: false },
     plugins: [
       {
@@ -115,9 +113,9 @@ export function createEditorAuth(options: EditorOptions, pool: Pool) {
       response.headers.set("Cache-Control", "no-store");
       return response;
     },
-    async authorize(request: Request, write: boolean) {
+    async authorize(request: Request, method: "GET" | "POST") {
       checkOrigin(request);
-      if (request.method !== (write ? "POST" : "GET")) throw new EditorAccessError(405);
+      if (request.method !== method) throw new EditorAccessError(405);
       const session = await auth.api.getSession({ headers: request.headers });
       if (session?.user.id !== "site-editor") throw new EditorAccessError(401);
     },
