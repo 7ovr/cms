@@ -14,7 +14,7 @@ A headless CMS for Next.js websites.
 
 ## Development
 
-Use Node.js 26 and pnpm 12.
+Use Node.js 26 and pnpm. CI uses pnpm 12.5.1.
 
 ```sh
 pnpm install --frozen-lockfile
