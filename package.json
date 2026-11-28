@@ -29,6 +29,5 @@
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "typescript": "7.0.2"
-  },
-  "packageManager": "pnpm@12.5.1"
+  }
 }
