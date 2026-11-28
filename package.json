@@ -1,0 +1,34 @@
+{
+  "name": "@7ovr/cms",
+  "version": "0.0.1",
+  "description": "A headless CMS for Next.js websites.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "prepack": "pnpm run build",
+    "hooks:install": "lefthook install"
+  },
+  "devDependencies": {
+    "lefthook": "2.2.4",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@12.5.1"
+}
