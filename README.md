@@ -1,5 +1,5 @@
-# 7ovr CMS
+# CMS
 
 A headless CMS for Next.js websites.
 
-[Release specifications](spec/README.md) · [Behavioral rules](docs/README.md)
+[Release Specifications](spec/README.md) · [Behavioral Rules](docs/README.md)
