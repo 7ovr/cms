@@ -17,6 +17,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "pnpm build && node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint .",
     "format": "oxfmt --write .",

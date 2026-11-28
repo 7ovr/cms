@@ -1,0 +1,94 @@
+export interface Field {
+  readonly type: "text" | "number";
+  readonly localized?: boolean;
+  readonly required?: boolean;
+}
+
+export type Fields = Readonly<Record<string, Field>>;
+
+export interface SiteConfig {
+  readonly locales: readonly string[];
+  readonly defaultLocale: string;
+  readonly prefixDefaultLocale?: boolean;
+  readonly reservedPaths?: readonly string[];
+  readonly pages?: Readonly<Record<string, Fields>>;
+  readonly posts?: Readonly<Record<string, Fields>>;
+}
+
+export type ContentValues<F extends Fields> = {
+  [K in keyof F as F[K]["required"] extends true ? K : never]: F[K]["type"] extends "number"
+    ? number
+    : string;
+} & {
+  [K in keyof F as F[K]["required"] extends true ? never : K]?: F[K]["type"] extends "number"
+    ? number
+    : string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  );
+}
+
+export function defineConfig<const C extends SiteConfig>(config: C): C {
+  if (!Array.isArray(config.locales) || !config.locales.length)
+    throw new Error("Configure at least one locale");
+  const seen = new Set<string>();
+  for (const locale of config.locales) {
+    if (
+      typeof locale !== "string" ||
+      Intl.getCanonicalLocales(locale)[0] !== locale ||
+      seen.has(locale)
+    )
+      throw new Error("Expected a unique canonical locale: " + locale);
+    seen.add(locale);
+  }
+  if (!seen.has(config.defaultLocale)) throw new Error("Default locale must be configured");
+  if (config.prefixDefaultLocale !== undefined && typeof config.prefixDefaultLocale !== "boolean")
+    throw new TypeError("prefixDefaultLocale must be boolean");
+  for (const group of [config.pages, config.posts]) {
+    if (group === undefined) continue;
+    if (!isRecord(group)) throw new TypeError("Expected content definitions");
+    for (const [key, fields] of Object.entries(group)) {
+      if (!key || !isRecord(fields)) throw new TypeError("Invalid content definition: " + key);
+      for (const [name, field] of Object.entries(fields)) {
+        if (!name || !isRecord(field) || !["text", "number"].includes(field.type as string))
+          throw new TypeError("Invalid field: " + name);
+        for (const option of ["localized", "required"]) {
+          if (field[option] !== undefined && typeof field[option] !== "boolean")
+            throw new TypeError("Invalid " + option + " on " + name);
+        }
+      }
+    }
+  }
+  return config;
+}
+
+// Validate one complete scope snapshot. Drafts can omit required values.
+export function validateContent(
+  fields: Fields,
+  scope: "shared" | "localized",
+  values: unknown,
+  mode: "draft" | "publish",
+): void {
+  if (!isRecord(values)) throw new TypeError("Expected content object");
+  for (const [key, value] of Object.entries(values)) {
+    if (!Object.hasOwn(fields, key)) throw new Error("Unknown field: " + key);
+    const field = fields[key];
+    if (Boolean(field.localized) !== (scope === "localized"))
+      throw new Error("Wrong scope: " + key);
+    if (field.type === "number" ? !Number.isFinite(value) : typeof value !== "string")
+      throw new TypeError("Invalid value: " + key);
+  }
+  if (mode === "publish") {
+    for (const [key, field] of Object.entries(fields)) {
+      if (!field.required || Boolean(field.localized) !== (scope === "localized")) continue;
+      const value = values[key];
+      if (!Object.hasOwn(values, key) || (typeof value === "string" && !value.trim()))
+        throw new Error("Missing required field: " + key);
+    }
+  }
+}

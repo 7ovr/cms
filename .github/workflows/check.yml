@@ -15,14 +15,15 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm test
       - name: Verify packed package in a clean consumer
         run: |
           consumer=$(mktemp -d)
           npm pack --pack-destination "$consumer"
           tsc="$PWD/node_modules/typescript/bin/tsc"
+          cp tests/consumer.mts "$consumer/check.mts"
           cd "$consumer"
           npm init -y
           npm install --offline --ignore-scripts --no-audit --no-fund ./*.tgz
-          echo 'import * as cms from "@7ovr/cms"; export { cms };' > check.mts
           node "$tsc" --strict --module nodenext --noEmit check.mts
           node --input-type=module -e 'await import("@7ovr/cms")'
