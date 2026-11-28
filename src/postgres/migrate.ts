@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { connect, transaction } from "./connection.js";
 
-const migrations = ["001-content.sql"];
+const migrations = ["001-content.sql", "002-editor.sql"];
 
 export async function migrate(url: string): Promise<void> {
   const pool = connect(url);

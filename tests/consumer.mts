@@ -1,4 +1,5 @@
 import { defineConfig, createRouteIndex, type ContentValues } from "@7ovr/cms";
+import { openEditor } from "@7ovr/cms/editor";
 
 const site = defineConfig({
   locales: ["de", "fr"],
@@ -17,5 +18,5 @@ const minimal: Article = { title: "Titel" };
 const missing: Article = {};
 // @ts-expect-error Numeric fields accept numbers.
 const invalid: Article = { title: "Titel", priority: "high" };
-export { minimal, missing, invalid };
+export { minimal, missing, invalid, openEditor };
 createRouteIndex(site, []);

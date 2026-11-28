@@ -1,11 +1,11 @@
 import type { PoolClient } from "pg";
 import { createRouteIndex } from "../routing.js";
-import { defineConfig, validateContent, type SiteConfig } from "../schema.js";
+import { defineConfig, validateContent, type SiteConfig, type ImageValue } from "../schema.js";
 import { connect, transaction } from "./connection.js";
 export { migrate } from "./migrate.js";
 
 type Kind = "pages" | "posts";
-type Content = Record<string, string | number>;
+type Content = Record<string, string | number | ImageValue>;
 export interface Scope {
   entryId: string;
   /** null selects shared fields. */
@@ -15,11 +15,18 @@ export interface Snapshot {
   content: Content;
   path: string | null;
 }
-interface Draft extends Snapshot {
+export interface Draft extends Snapshot {
   revision: number;
 }
-interface Publication extends Draft {
+export interface Publication extends Draft {
   publishedAt: Date;
+}
+export interface Media {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
+  bytes: number;
 }
 
 export class RevisionConflict extends Error {
@@ -75,6 +82,13 @@ export function openStore(config: SiteConfig, url: string) {
 
   return {
     close: () => pool.end(),
+    async readMedia(id: string): Promise<Media | null> {
+      const result = await pool.query<Media>(
+        "SELECT id,url,width,height,bytes FROM cms_media WHERE id=$1 AND url IS NOT NULL",
+        [id],
+      );
+      return result.rows[0] ?? null;
+    },
     async publishedRoutes() {
       const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
         `SELECT h.entry_id AS "entryId", h.scope AS locale, h.path
@@ -95,6 +109,16 @@ export function openStore(config: SiteConfig, url: string) {
     async readDraft(scope: Scope): Promise<Draft | null> {
       const { rows } = await pool.query<Draft>(
         "SELECT revision, content, path FROM cms_drafts WHERE entry_id=$1 AND scope=$2",
+        scopeKey(scope),
+      );
+      return rows[0] ?? null;
+    },
+    async readPreview(scope: Scope): Promise<Snapshot | null> {
+      const { rows } = await pool.query<Snapshot>(
+        `SELECT coalesce(shared.content,'{}'::jsonb) || draft.content AS content, draft.path
+         FROM cms_drafts draft LEFT JOIN cms_drafts shared
+           ON shared.entry_id=draft.entry_id AND shared.scope=''
+         WHERE draft.entry_id=$1 AND draft.scope=$2`,
         scopeKey(scope),
       );
       return rows[0] ?? null;
@@ -129,6 +153,20 @@ export function openStore(config: SiteConfig, url: string) {
           "publish",
         );
         let publicPath: string | null = null;
+        const ids = Array.from(
+          new Set(
+            Object.values(draft.content)
+              .filter((value): value is ImageValue => typeof value === "object" && value !== null)
+              .map((image) => image.id.toLowerCase()),
+          ),
+        );
+        if (ids.length) {
+          const result = await client.query(
+            "SELECT id FROM cms_media WHERE id=ANY($1::uuid[]) AND url IS NOT NULL",
+            [ids],
+          );
+          if (result.rowCount !== ids.length) throw new Error("Unknown or incomplete image upload");
+        }
         if (scope.locale !== null) {
           if (!draft.path) throw new Error("Missing publication path");
           publicPath = createRouteIndex(config, [

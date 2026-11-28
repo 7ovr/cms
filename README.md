@@ -6,7 +6,7 @@ A headless CMS for Next.js websites.
 
 ## Content and Routing
 
-`defineConfig` accepts a site's locales, default locale, prefix policy, and named page and post definitions. Each definition is a map of text or numeric fields. Fields can be required for publication and can hold either shared or localized values. Use `ContentValues<typeof fields>` to infer the combined published value type.
+`defineConfig` accepts a site's locales, default locale, prefix policy, and named page and post definitions. Each definition is a map of text, number, or image fields. Fields can be required for publication and can hold either shared or localized values. Use `ContentValues<typeof fields>` to infer the combined published value type.
 
 `validateContent(fields, scope, values, mode)` checks one shared or localized snapshot. Drafts can omit required fields. Publishing checks required fields in the selected scope.
 
@@ -25,7 +25,31 @@ Server code can import `openStore(config, url)` from `@7ovr/cms/postgres`. Reuse
 - `readPublished(scope)` merges the live shared fields with the published translation. `publishedRoutes()` indexes published translation paths.
 - `readDraft(scope)`, `history(scope)`, and `restoreDraft(scope, expectedRevision, publicationRevision)` support editor workflows. Call these from trusted server code. Restoring changes only the draft.
 
-Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to run the integration test with `pnpm test`. The test creates its own entries and leaves their history in that database. CI supplies a fresh database.
+Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to run the integration tests with `pnpm test`. The editor test creates its own temporary schema and exercises the Blob SDK against a local HTTP fixture. CI supplies a fresh database.
+
+### Editor Backend
+
+Run the migrations, then create one editor instance in a server-only module. The host reads the settings from its deployment environment. Generate the password hash once with `await hashEditorPassword(password)` from `@7ovr/cms/editor` and generate a separate random session secret of at least 32 characters.
+
+```ts
+import "server-only";
+import { openEditor } from "@7ovr/cms/editor";
+import { config } from "./cms.config";
+
+export const editor = openEditor(config, {
+  databaseUrl: process.env.DATABASE_URL!,
+  origin: process.env.CMS_ORIGIN!,
+  passwordHash: process.env.CMS_ADMIN_PASSWORD_HASH!,
+  secret: process.env.BETTER_AUTH_SECRET!,
+  blobToken: process.env.BLOB_READ_WRITE_TOKEN!,
+});
+```
+
+Set `CMS_ORIGIN` to the canonical site origin such as `https://example.pl`. Mount `editor.authHandler` as the GET and POST handler at `app/api/cms/auth/[...path]/route.ts` in the Node.js runtime. Send a JSON object with a `password` field to `POST /api/cms/auth/password`. Use `GET /api/cms/auth/get-session` to check the session and `POST /api/cms/auth/sign-out` to end it.
+
+Pass the original request to each editor operation. Use GET for draft, preview, and history reads, and POST for changes. `readPreview(request, scope)` combines the current shared draft and translation draft in one database read. Set `Cache-Control: private, no-store` on draft, preview, and history responses. Map `EditorAccessError.status` to the HTTP response. Use the authenticated editor for browser-facing operations and `store.readPublished` for public pages.
+
+Send image bytes as the POST body to a handler that calls `editor.uploadImage(request)`. The result includes the media ID, public URL, width, and height. Define a localized image field to give each language its own alt text. Save `{ id, alt }` with the entry, or `{ id, alt: "", decorative: true }` for decorative images. Resolve the ID with `store.readMedia(id)` when rendering.
 
 ### Local Checks
 

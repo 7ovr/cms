@@ -53,5 +53,8 @@ Publish a page, leave another locale in draft, update shared content, then resto
 - [Publication History](../../docs/publishing/history.md)
 - [Restore as Draft](../../docs/publishing/restore-as-draft.md)
 - [Shared Editor Password](../../docs/auth/shared-password.md)
+- [Sign-In Limits](../../docs/auth/sign-in-limits.md)
+- [Image Uploads](../../docs/media/image-uploads.md)
+- [Image Alt Text](../../docs/media/image-alt-text.md)
 - [Password Rotation](../../docs/auth/password-rotation.md)
 - [Media Retention](../../docs/media/history-retention.md)

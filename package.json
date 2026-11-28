@@ -11,6 +11,10 @@
   ],
   "type": "module",
   "exports": {
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -34,7 +38,11 @@
     "hooks:install": "lefthook install"
   },
   "dependencies": {
-    "pg": "^8.23.1"
+    "@vercel/blob": "^2.9.0",
+    "better-auth": "^1.7.28",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -1,5 +1,5 @@
 export interface Field {
-  readonly type: "text" | "number";
+  readonly type: "text" | "number" | "image";
   readonly localized?: boolean;
   readonly required?: boolean;
 }
@@ -15,14 +15,21 @@ export interface SiteConfig {
   readonly posts?: Readonly<Record<string, Fields>>;
 }
 
+export interface ImageValue {
+  id: string;
+  alt: string;
+  decorative?: boolean;
+}
+
+type FieldValue<F extends Field> = F["type"] extends "number"
+  ? number
+  : F["type"] extends "image"
+    ? ImageValue
+    : string;
 export type ContentValues<F extends Fields> = {
-  [K in keyof F as F[K]["required"] extends true ? K : never]: F[K]["type"] extends "number"
-    ? number
-    : string;
+  [K in keyof F as F[K]["required"] extends true ? K : never]: FieldValue<F[K]>;
 } & {
-  [K in keyof F as F[K]["required"] extends true ? never : K]?: F[K]["type"] extends "number"
-    ? number
-    : string;
+  [K in keyof F as F[K]["required"] extends true ? never : K]?: FieldValue<F[K]>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -55,7 +62,11 @@ export function defineConfig<const C extends SiteConfig>(config: C): C {
     for (const [key, fields] of Object.entries(group)) {
       if (!key || !isRecord(fields)) throw new TypeError("Invalid content definition: " + key);
       for (const [name, field] of Object.entries(fields)) {
-        if (!name || !isRecord(field) || !["text", "number"].includes(field.type as string))
+        if (
+          !name ||
+          !isRecord(field) ||
+          !["text", "number", "image"].includes(field.type as string)
+        )
           throw new TypeError("Invalid field: " + name);
         for (const option of ["localized", "required"]) {
           if (field[option] !== undefined && typeof field[option] !== "boolean")
@@ -80,7 +91,18 @@ export function validateContent(
     const field = fields[key];
     if (Boolean(field.localized) !== (scope === "localized"))
       throw new Error("Wrong scope: " + key);
-    if (field.type === "number" ? !Number.isFinite(value) : typeof value !== "string")
+    if (field.type === "image") {
+      if (
+        !isRecord(value) ||
+        typeof value.id !== "string" ||
+        !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value.id) ||
+        typeof value.alt !== "string" ||
+        (value.decorative !== undefined && typeof value.decorative !== "boolean")
+      )
+        throw new TypeError("Invalid image: " + key);
+      if (mode === "publish" && !value.alt.trim() && !value.decorative)
+        throw new Error("Missing image alt text: " + key);
+    } else if (field.type === "number" ? !Number.isFinite(value) : typeof value !== "string")
       throw new TypeError("Invalid value: " + key);
   }
   if (mode === "publish") {
