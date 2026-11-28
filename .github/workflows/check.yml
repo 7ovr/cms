@@ -5,6 +5,15 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: cms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,6 +25,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          CMS_TEST_DATABASE_URL: postgresql://postgres:cms_test@localhost:5432/postgres
       - name: Verify packed package in a clean consumer
         run: |
           consumer=$(mktemp -d)
@@ -24,6 +35,7 @@ jobs:
           cp tests/consumer.mts "$consumer/check.mts"
           cd "$consumer"
           npm init -y
-          npm install --offline --ignore-scripts --no-audit --no-fund ./*.tgz
+          npm install --ignore-scripts --no-audit --no-fund ./*.tgz
           node "$tsc" --strict --module nodenext --noEmit check.mts
           node --input-type=module -e 'await import("@7ovr/cms")'
+          DATABASE_URL=postgresql://postgres:cms_test@localhost:5432/postgres ./node_modules/.bin/cms-migrate

@@ -2,14 +2,22 @@
   "name": "@7ovr/cms",
   "version": "0.0.1",
   "description": "A headless CMS for Next.js websites.",
+  "bin": {
+    "cms-migrate": "./dist/postgres/cli.js"
+  },
   "files": [
-    "dist"
+    "dist",
+    "migrations"
   ],
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres/index.d.ts",
+      "import": "./dist/postgres/index.js"
     }
   },
   "publishConfig": {
@@ -25,7 +33,12 @@
     "prepack": "pnpm run build",
     "hooks:install": "lefthook install"
   },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "lefthook": "2.2.4",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
