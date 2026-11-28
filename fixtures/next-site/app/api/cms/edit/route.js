@@ -8,9 +8,10 @@ export async function POST(request) {
     if (operation === "save") {
       return Response.json(await editor.saveDraft(request, scope, revision, snapshot));
     }
-    if (operation === "publish" && scope.locale === "pl") {
+    if (operation === "publish") {
       const published = await editor.publish(request, scope, revision);
-      revalidatePath("/");
+      revalidatePath("/", "layout");
+      revalidatePath("/sitemap.xml");
       return Response.json(published);
     }
     return new Response(null, { status: 400 });

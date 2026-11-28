@@ -5,6 +5,28 @@ import { createRouteIndex, defineConfig } from "@7ovr/cms";
 const config = defineConfig({ locales: ["en", "pl", "de"], defaultLocale: "en" });
 const home = { entryId: "home", locale: "en", path: "/" };
 
+test("SEO links include the published translations of each entry", () => {
+  const origin = "https://example.test";
+  const index = createRouteIndex({ ...config, prefixDefaultLocale: true }, [
+    home,
+    { ...home, locale: "pl", path: "/start" },
+    { entryId: "other", locale: "de", path: "/neu" },
+    { ...home, locale: "fr", path: "/accueil" },
+  ]);
+  const seo = index.seo(origin);
+  const languages = { en: origin + "/en", pl: origin + "/pl/start", "x-default": origin + "/en" };
+  assert.deepEqual(seo.forPath("/pl/start"), { canonical: origin + "/pl/start", languages });
+  assert.deepEqual(seo.forPath("/de/neu").languages, { de: origin + "/de/neu" });
+  assert.equal(seo.forPath("/"), null);
+  assert.equal(seo.forPath("/fr/accueil"), null);
+  assert.deepEqual(
+    seo.sitemap().map((entry) => entry.url),
+    index.paths.map((path) => origin + path),
+  );
+  assert.deepEqual(seo.sitemap()[0].alternates, { languages });
+  assert.throws(() => index.seo(origin + "/path"));
+});
+
 test("an unprefixed site can launch with one language and add translations", () => {
   const single = defineConfig({ ...config, locales: ["en"] });
   assert.deepEqual(createRouteIndex(single, [home]).paths, ["/"]);

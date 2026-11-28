@@ -37,6 +37,7 @@ test("publishes a Polish draft and refreshes the public page independently of En
   await migrate(database.href);
   const store = openStore(site, database.href);
   const entryId = await store.createEntry("pages", "home");
+  const articleId = await store.createEntry("posts", "article");
   try {
     for (const [locale, title] of [
       ["pl", "Witamy"],
@@ -45,6 +46,12 @@ test("publishes a Polish draft and refreshes the public page independently of En
       const scope = { entryId, locale };
       const revision = await store.saveDraft(scope, 0, { content: { title }, path: "/" });
       await store.publish(scope, revision);
+      const article = { entryId: articleId, locale };
+      await store.saveDraft(article, 0, {
+        path: locale === "pl" ? "/wpis" : "/article",
+        content: { title },
+      });
+      await store.publish(article, 1);
     }
   } finally {
     await store.close();
@@ -118,6 +125,53 @@ test("publishes a Polish draft and refreshes the public page independently of En
     assert.equal(published.status, 200);
     await heading("/", "pl", "Nowa oferta");
     await heading("/en", "en", "Welcome");
+    async function markup(path) {
+      const response = await fetch(origin + path);
+      assert.equal(response.status, 200);
+      return response.text();
+    }
+    assert.ok((await markup("/blog")).includes('href="/en/article"'));
+    assert.ok((await markup("/sitemap.xml")).includes("<loc>" + origin + "/en/article</loc>"));
+    assert.ok((await markup("/wpis")).includes(origin + "/en/article"));
+    const article = { entryId: articleId, locale: "en" };
+    const edit = await post(
+      "/api/cms/edit",
+      {
+        operation: "save",
+        scope: article,
+        revision: 2,
+        snapshot: {
+          path: "/news",
+          content: { title: "News", seoTitle: "Latest news", description: "Updates in English" },
+        },
+      },
+      cookie,
+    );
+    assert.equal(edit.status, 200);
+    assert.equal((await fetch(origin + "/en/news")).status, 404);
+    assert.equal(
+      (
+        await post(
+          "/api/cms/edit",
+          { operation: "publish", scope: article, revision: await edit.json() },
+          cookie,
+        )
+      ).status,
+      200,
+    );
+    const html = await markup("/en/news");
+    assert.ok(html.includes("<title>Latest news</title>"));
+    assert.ok(html.includes('name="description" content="Updates in English"'));
+    assert.ok(html.includes('rel="canonical" href="' + origin + '/en/news"'));
+    assert.ok(html.includes('hrefLang="pl" href="' + origin + '/wpis"'));
+    assert.ok((await markup("/wpis")).includes('hrefLang="en" href="' + origin + '/en/news"'));
+    assert.equal((await fetch(origin + "/en/article")).status, 404);
+    const listing = await markup("/blog");
+    assert.ok(listing.includes('href="/en/news"'));
+    assert.ok(!listing.includes('href="/en/article"'));
+    const sitemap = await markup("/sitemap.xml");
+    assert.ok(sitemap.includes("<loc>" + origin + "/en/news</loc>"));
+    assert.ok(!sitemap.includes(origin + "/en/article"));
   } finally {
     server.kill();
     await stopped;

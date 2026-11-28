@@ -46,7 +46,7 @@ export function createRouteIndex(config: SiteConfig, published: readonly Publish
     if (isReserved("/" + locale)) throw new Error("Reserved locale prefix: " + locale);
   }
   const paths = new Map<string, PublishedRoute>();
-  const translations = new Map<string, Set<string>>();
+  const translations = new Map<string, Map<string, string>>();
   for (const route of published) {
     if (!locales.has(route.locale)) continue;
     const suffix = pathname(route.path);
@@ -58,15 +58,41 @@ export function createRouteIndex(config: SiteConfig, published: readonly Publish
       throw new Error("Path collides with locale prefix: " + suffix);
     const path = prefixed ? "/" + route.locale + (suffix === "/" ? "" : suffix) : suffix;
     if (isReserved(path) || paths.has(path)) throw new Error("Public path collision: " + path);
-    const languages = translations.get(route.entryId) ?? new Set<string>();
+    const languages = translations.get(route.entryId) ?? new Map<string, string>();
     if (languages.has(route.locale))
       throw new Error("Duplicate published translation: " + route.entryId);
-    languages.add(route.locale);
+    languages.set(route.locale, path);
     translations.set(route.entryId, languages);
     paths.set(path, route);
   }
   return {
     paths: Array.from(paths.keys()),
+    seo(origin: string) {
+      const site = new URL(origin);
+      if (site.origin !== origin || !["http:", "https:"].includes(site.protocol))
+        throw new Error("Expected an absolute HTTP site origin");
+      function alternates(path: string, route: PublishedRoute) {
+        const languages: Record<string, string> = {};
+        for (const [locale, translation] of translations.get(route.entryId)!) {
+          languages[locale] = origin + translation;
+        }
+        if (languages[config.defaultLocale])
+          languages["x-default"] = languages[config.defaultLocale];
+        return { canonical: origin + path, languages };
+      }
+      return {
+        forPath(path: string) {
+          const route = paths.get(path);
+          return route ? alternates(path, route) : null;
+        },
+        sitemap() {
+          return Array.from(paths, ([path, route]) => {
+            const { canonical, languages } = alternates(path, route);
+            return { url: canonical, alternates: { languages } };
+          });
+        },
+      };
+    },
     resolve(input: string) {
       const path = pathname(input);
       if (path === "/" && config.prefixDefaultLocale)

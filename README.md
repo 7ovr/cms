@@ -14,6 +14,10 @@ A headless CMS for Next.js websites.
 
 ## Development
 
+Use `(await store.publishedRoutes()).seo(origin)` with the site's canonical origin, for example `https://example.pl`. Pass `seo.forPath(publicPath)` as Next.js metadata's `alternates` on a published page and return `seo.sitemap()` from `app/sitemap.js`. Read titles and descriptions from the published translation. Use `store.publishedRoutes("posts")` to build a blog listing.
+
+The Next.js fixture invalidates the root layout and sitemap after a successful publish. This refreshes cached pages, including old slugs and other languages' alternate links, on their next visit. This site-wide policy favors simplicity for small sites.
+
 ### PostgreSQL
 
 Use a dedicated PostgreSQL database for each site. Set `DATABASE_URL` in the deployment environment and run `pnpm exec cms-migrate` from the consuming project. The command applies the packaged SQL migrations in order. Rerunning it preserves existing entries and history.

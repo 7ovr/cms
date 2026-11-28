@@ -47,6 +47,7 @@ Publish a page, leave another locale in draft, update shared content, then resto
 - [Default Locale URL Prefix](../../docs/localization/default-locale-url-prefix.md)
 - [Missing Translations](../../docs/localization/missing-translations.md)
 - [Public Path Uniqueness](../../docs/routing/public-path-uniqueness.md)
+- [Published SEO Links](../../docs/routing/published-seo-links.md)
 - [Independent Translation Publishing](../../docs/publishing/independent-translations.md)
 - [Shared Field Publishing](../../docs/publishing/shared-fields.md)
 - [Stale Edits](../../docs/publishing/stale-edits.md)

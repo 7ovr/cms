@@ -87,12 +87,13 @@ export function openStore(config: SiteConfig, url: string) {
       );
       return result.rows[0] ?? null;
     },
-    async publishedRoutes() {
+    async publishedRoutes(kind?: Kind) {
       const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
         `SELECT h.entry_id AS "entryId", h.scope AS locale, h.path
         FROM cms_drafts d JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
-        WHERE d.scope=ANY($1::text[]) ORDER BY d.public_path`,
-        [config.locales],
+        JOIN cms_entries e ON e.id=d.entry_id
+        WHERE d.scope=ANY($1::text[]) AND ($2::text IS NULL OR e.kind=$2) ORDER BY d.public_path`,
+        [config.locales, kind ?? null],
       );
       return createRouteIndex(config, rows);
     },
