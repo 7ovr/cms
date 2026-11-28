@@ -39,3 +39,13 @@ jobs:
           node "$tsc" --strict --module nodenext --noEmit check.mts
           node --input-type=module -e 'await import("@7ovr/cms"); await import("@7ovr/cms/editor")'
           DATABASE_URL=postgresql://postgres:cms_test@localhost:5432/postgres ./node_modules/.bin/cms-migrate
+      - name: Publish a translation in a production Next.js app
+        env:
+          CMS_TEST_DATABASE_URL: postgresql://postgres:cms_test@localhost:5432/postgres
+        run: |
+          consumer=$(mktemp -d)
+          cp -R fixtures/next-site/. "$consumer/"
+          npm pack --pack-destination "$consumer"
+          cd "$consumer"
+          npm install --no-audit --no-fund ./*.tgz
+          node --test site.test.mjs

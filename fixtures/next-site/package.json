@@ -1,0 +1,11 @@
+{
+  "name": "cms-next-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

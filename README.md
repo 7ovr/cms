@@ -53,6 +53,8 @@ Send image bytes as the POST body to a handler that calls `editor.uploadImage(re
 
 ### Local Checks
 
+CI also installs the tarball in a temporary copy of `fixtures/next-site` and runs `node --test site.test.mjs` there with `CMS_TEST_DATABASE_URL` set. This builds and starts a production Next.js app, signs in over HTTP, saves a draft, and checks the public HTML before and after publication. The local fixture uses a canonical `http://localhost` origin to match the URL that Next.js passes to route handlers.
+
 Use Node.js 26 and pnpm. CI uses pnpm 12.5.1.
 
 ```sh

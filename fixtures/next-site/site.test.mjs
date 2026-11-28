@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { Client } from "pg";
+import { hashEditorPassword } from "@7ovr/cms/editor";
+import { migrate, openStore } from "@7ovr/cms/postgres";
+import { site } from "./site.mjs";
+
+async function availablePort() {
+  const socket = createServer();
+  socket.listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const { port } = socket.address();
+  await new Promise((resolve) => socket.close(resolve));
+  return port;
+}
+
+test("publishes a Polish draft and refreshes the public page independently of English", async (t) => {
+  const database = new URL(process.env.CMS_TEST_DATABASE_URL);
+  const schema = "cms_next_" + randomBytes(12).toString("hex");
+  const client = new Client({ connectionString: database.href });
+  await client.connect();
+  await client.query("CREATE SCHEMA " + schema);
+  t.after(async () => {
+    try {
+      await client.query("DROP SCHEMA " + schema + " CASCADE");
+    } finally {
+      await client.end();
+    }
+  });
+  database.searchParams.set("options", "-c search_path=" + schema);
+  await migrate(database.href);
+  const store = openStore(site, database.href);
+  const entryId = await store.createEntry("pages", "home");
+  try {
+    for (const [locale, title] of [
+      ["pl", "Witamy"],
+      ["en", "Welcome"],
+    ]) {
+      const scope = { entryId, locale };
+      const revision = await store.saveDraft(scope, 0, { content: { title }, path: "/" });
+      await store.publish(scope, revision);
+    }
+  } finally {
+    await store.close();
+  }
+
+  const password = randomUUID();
+  const port = await availablePort();
+  const origin = "http://localhost:" + port;
+  const env = {
+    ...process.env,
+    DATABASE_URL: database.href,
+    CMS_ORIGIN: origin,
+    CMS_ADMIN_PASSWORD_HASH: await hashEditorPassword(password),
+    BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+    NEXT_TELEMETRY_DISABLED: "1",
+  };
+  const next = createRequire(import.meta.url).resolve("next/dist/bin/next");
+  execFileSync(process.execPath, [next, "build"], { env, stdio: "inherit", timeout: 180000 });
+  const server = spawn(process.execPath, [next, "start", "-H", "127.0.0.1", "-p", String(port)], {
+    env,
+    stdio: "inherit",
+  });
+  const stopped = once(server, "exit");
+  try {
+    const deadline = Date.now() + 30000;
+    while (true) {
+      try {
+        await fetch(origin);
+        break;
+      } catch (error) {
+        if (Date.now() > deadline || server.exitCode !== null) throw error;
+        await delay(100);
+      }
+    }
+    async function heading(path, locale, title) {
+      const response = await fetch(origin + path);
+      assert.equal(response.status, 200);
+      assert.ok((await response.text()).includes('<h1 lang="' + locale + '">' + title + "</h1>"));
+    }
+    function post(path, body, cookie = "") {
+      return fetch(origin + path, {
+        method: "POST",
+        headers: { origin, cookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+    await heading("/", "pl", "Witamy");
+    await heading("/en", "en", "Welcome");
+    const scope = { entryId, locale: "pl" };
+    const save = {
+      operation: "save",
+      scope,
+      revision: 2,
+      snapshot: { path: "/", content: { title: "Nowa oferta" } },
+    };
+    assert.equal((await post("/api/cms/edit", save)).status, 401);
+    const login = await post("/api/cms/auth/password", { password });
+    assert.equal(login.status, 200);
+    const cookie = login.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const saved = await post("/api/cms/edit", save, cookie);
+    assert.equal(saved.status, 200);
+    await heading("/", "pl", "Witamy");
+    const published = await post(
+      "/api/cms/edit",
+      { operation: "publish", scope, revision: await saved.json() },
+      cookie,
+    );
+    assert.equal(published.status, 200);
+    await heading("/", "pl", "Nowa oferta");
+    await heading("/en", "en", "Welcome");
+  } finally {
+    server.kill();
+    await stopped;
+  }
+});
