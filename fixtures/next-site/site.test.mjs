@@ -165,7 +165,12 @@ test("publishes a Polish draft and refreshes the public page independently of En
     assert.ok(html.includes('rel="canonical" href="' + origin + '/en/news"'));
     assert.ok(html.includes('hrefLang="pl" href="' + origin + '/wpis"'));
     assert.ok((await markup("/wpis")).includes('hrefLang="en" href="' + origin + '/en/news"'));
-    assert.equal((await fetch(origin + "/en/article")).status, 404);
+    const moved = await fetch(origin + "/en/article?ref=archive", { redirect: "manual" });
+    assert.equal(moved.status, 308);
+    assert.equal(
+      new URL(moved.headers.get("location"), origin).href,
+      origin + "/en/news?ref=archive",
+    );
     const listing = await markup("/blog");
     assert.ok(listing.includes('href="/en/news"'));
     assert.ok(!listing.includes('href="/en/article"'));

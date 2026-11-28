@@ -29,7 +29,10 @@ function pathname(input: string): string {
   );
 }
 
-export function createRouteIndex(config: SiteConfig, published: readonly PublishedRoute[]) {
+export function createRouteIndex(
+  config: SiteConfig,
+  published: readonly (PublishedRoute & { readonly previousPaths?: readonly string[] })[],
+) {
   const locales = new Set(config.locales);
   const reserved = [
     "/admin",
@@ -46,6 +49,7 @@ export function createRouteIndex(config: SiteConfig, published: readonly Publish
     if (isReserved("/" + locale)) throw new Error("Reserved locale prefix: " + locale);
   }
   const paths = new Map<string, PublishedRoute>();
+  const redirects = new Map<string, string>();
   const translations = new Map<string, Map<string, string>>();
   for (const route of published) {
     if (!locales.has(route.locale)) continue;
@@ -63,7 +67,11 @@ export function createRouteIndex(config: SiteConfig, published: readonly Publish
       throw new Error("Duplicate published translation: " + route.entryId);
     languages.set(route.locale, path);
     translations.set(route.entryId, languages);
-    paths.set(path, route);
+    paths.set(path, { entryId: route.entryId, locale: route.locale, path: route.path });
+    for (const previous of route.previousPaths ?? []) {
+      const source = pathname(previous);
+      if (!isReserved(source)) redirects.set(source, path);
+    }
   }
   return {
     paths: Array.from(paths.keys()),
@@ -107,9 +115,15 @@ export function createRouteIndex(config: SiteConfig, published: readonly Publish
             : "/" + locale + suffix;
         if (canonical !== path && paths.has(canonical))
           return { status: 308, location: canonical } as const;
+        if (canonical !== path && redirects.has(canonical))
+          return { status: 308, location: redirects.get(canonical)! } as const;
       }
       const route = paths.get(path);
-      if (!route) return { status: 404 } as const;
+      if (!route) {
+        const destination = redirects.get(path);
+        if (destination) return { status: 308, location: destination } as const;
+        return { status: 404 } as const;
+      }
       if (input !== path) return { status: 308, location: path } as const;
       return { status: 200, route } as const;
     },

@@ -43,7 +43,10 @@ test("Postgres publishes and restores one scope atomically", { skip: !url }, asy
   await store.restoreDraft(pl, 4, 2);
   assert.deepEqual(await store.readPublished(pl), before);
   assert.equal((await store.readDraft(pl)).content.title, "A");
-  assert.equal((await store.publishedRoutes()).resolve(path).status, 404);
+  assert.deepEqual((await store.publishedRoutes()).resolve(path), {
+    status: 308,
+    location: path + "-new",
+  });
   await store.publish(pl, 5);
   assert.deepEqual(
     (await store.history(pl)).map((h) => h.revision),
@@ -61,4 +64,28 @@ test("Postgres publishes and restores one scope atomically", { skip: !url }, asy
   assert.deepEqual(await store.history(other), []);
   assert.equal((await store.readDraft(other)).revision, 1);
   assert.equal(await store.readPublished(other), null);
+  const rename = async (target, revision, nextPath) => {
+    const saved = await store.saveDraft(target, revision, {
+      content: { title: "Updated" },
+      path: nextPath,
+    });
+    return store.publish(target, saved);
+  };
+  const middle = path + "-middle",
+    latest = path + "-latest";
+  await rename(pl, 6, middle);
+  await rename(pl, 8, latest);
+  let routes = await store.publishedRoutes();
+  for (const previous of [path, path + "-new", middle]) {
+    assert.deepEqual(routes.resolve(previous), { status: 308, location: latest });
+    assert.ok(!routes.paths.includes(previous));
+  }
+  await rename(other, 1, path);
+  routes = await store.publishedRoutes();
+  assert.equal(routes.resolve(path).route.entryId, other.entryId);
+  const replacement = path + "-replacement";
+  await rename(other, 3, replacement);
+  routes = await store.publishedRoutes();
+  assert.deepEqual(routes.resolve(path), { status: 308, location: replacement });
+  assert.deepEqual(routes.resolve(middle), { status: 308, location: latest });
 });

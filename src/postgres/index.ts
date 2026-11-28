@@ -80,6 +80,19 @@ export function openStore(config: SiteConfig, url: string) {
 
   return {
     close: () => pool.end(),
+    async redirectForPath(path: string): Promise<string | null> {
+      const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
+        `SELECT d.entry_id AS "entryId", d.scope AS locale, h.path
+         FROM cms_route_redirects r
+         JOIN cms_drafts d USING(entry_id,scope)
+         JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
+         WHERE r.source_path=$1 AND d.scope=ANY($2::text[])`,
+        [path, config.locales],
+      );
+      if (!rows.length) return null;
+      const match = createRouteIndex(config, [{ ...rows[0], previousPaths: [path] }]).resolve(path);
+      return match.status === 308 ? match.location : null;
+    },
     async readMedia(id: string): Promise<Media | null> {
       const result = await pool.query<Media>(
         "SELECT id,url,width,height,bytes FROM cms_media WHERE id=$1 AND url IS NOT NULL",
@@ -88,8 +101,14 @@ export function openStore(config: SiteConfig, url: string) {
       return result.rows[0] ?? null;
     },
     async publishedRoutes(kind?: Kind) {
-      const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
-        `SELECT h.entry_id AS "entryId", h.scope AS locale, h.path
+      const { rows } = await pool.query<{
+        entryId: string;
+        locale: string;
+        path: string;
+        previousPaths: string[];
+      }>(
+        `SELECT h.entry_id AS "entryId", h.scope AS locale, h.path,
+        ARRAY(SELECT source_path FROM cms_route_redirects r WHERE (r.entry_id,r.scope)=(d.entry_id,d.scope)) AS "previousPaths"
         FROM cms_drafts d JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
         JOIN cms_entries e ON e.id=d.entry_id
         WHERE d.scope=ANY($1::text[]) AND ($2::text IS NULL OR e.kind=$2) ORDER BY d.public_path`,
@@ -178,6 +197,15 @@ export function openStore(config: SiteConfig, url: string) {
           validateContent(fields, "shared", shared.rows[0]?.content ?? {}, "publish");
         }
         const revision = expected + 1;
+        if (publicPath !== null) {
+          await client.query(
+            `INSERT INTO cms_route_redirects(source_path,entry_id,scope)
+             SELECT public_path,entry_id,scope FROM cms_drafts
+             WHERE entry_id=$1 AND scope=$2 AND public_path<>$3
+             ON CONFLICT(source_path) DO UPDATE SET entry_id=excluded.entry_id,scope=excluded.scope`,
+            [...key, publicPath],
+          );
+        }
         await client.query(
           "INSERT INTO cms_history(entry_id,scope,revision,content,path) VALUES ($1,$2,$3,$4,$5)",
           [...key, revision, draft.content, draft.path],
@@ -186,6 +214,8 @@ export function openStore(config: SiteConfig, url: string) {
           "UPDATE cms_drafts SET revision=$3, live_revision=$3, public_path=$4 WHERE entry_id=$1 AND scope=$2",
           [...key, revision, publicPath],
         );
+        if (publicPath !== null)
+          await client.query("DELETE FROM cms_route_redirects WHERE source_path=$1", [publicPath]);
         return revision;
       });
     },

@@ -13,6 +13,7 @@ Each file describes one rule and its acceptance test.
 - [Default Locale URL Prefix](localization/default-locale-url-prefix.md)
 - [Missing Translations](localization/missing-translations.md)
 - [Public Path Uniqueness](routing/public-path-uniqueness.md)
+- [Renamed Slugs](routing/renamed-slugs.md)
 - [Published SEO Links](routing/published-seo-links.md)
 - [Independent Translation Publishing](publishing/independent-translations.md)
 - [Shared Field Publishing](publishing/shared-fields.md)

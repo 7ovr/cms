@@ -14,6 +14,8 @@ A headless CMS for Next.js websites.
 
 ## Development
 
+After applying migration 003, publishing a slug change records the previous public URL. The Next.js fixture calls `store.redirectForPath(pathname)` from its proxy before serving cached pages. This costs one indexed PostgreSQL lookup per matching request. When it finds a redirect, the proxy returns HTTP 308 and preserves the query string. Earlier releases stored locale-relative history, so tracking starts from each translation's current public URL.
+
 Use `(await store.publishedRoutes()).seo(origin)` with the site's canonical origin, for example `https://example.pl`. Pass `seo.forPath(publicPath)` as Next.js metadata's `alternates` on a published page and return `seo.sitemap()` from `app/sitemap.js`. Read titles and descriptions from the published translation. Use `store.publishedRoutes("posts")` to build a blog listing.
 
 The Next.js fixture invalidates the root layout and sitemap after a successful publish. This refreshes cached pages, including old slugs and other languages' alternate links, on their next visit. This site-wide policy favors simplicity for small sites.
