@@ -8,7 +8,7 @@ Develop the package first. Use a separate copy of an existing kit for integratio
 
 ## Package and configuration
 
-Use a single TypeScript ESM package at the repository root. Keep schema definitions independent of Next.js. Expose server-only reads and writes separately from the Next.js helpers. The private source repository is 7ovr/cms. The intended public npm name is @7ovr/cms. Confirm npm scope access and choose distribution terms before publishing. A kit may continue using bundled content with the CMS disabled.
+Use a single TypeScript ESM package at the repository root. Keep schema definitions independent of Next.js. Expose server-only reads and writes separately from the Next.js helpers. The private source repository is 7ovr/cms. The intended public npm name is @7ovr/cms. Confirm npm scope access and choose distribution terms before publishing.
 
 Each site's config declares content fields, shared or localized values, supported locale codes, the default locale, and whether it has a URL prefix. Accept one or more unique locales and require the default to belong to the set. With an unprefixed default, its homepage owns /. With all locales prefixed, / temporarily redirects to the default. Support localized slugs and one canonical path per published translation. Check reserved paths, kit routes, and locale-prefix collisions before rollout. Adding a locale preserves existing URLs when there is no collision. Changing the root language requires a reviewed URL migration and redirects. Withdrawing a locale preserves stored content.
 
@@ -42,7 +42,6 @@ Publish a page, leave another locale in draft, update shared content, then resto
 ## Rule index
 
 - [Package visibility](../../docs/distribution/package-visibility.md)
-- [Optional CMS](../../docs/integration/optional-cms.md)
 - [Supported locales](../../docs/localization/supported-locales.md)
 - [Default locale](../../docs/localization/default-locale.md)
 - [Default locale URL prefix](../../docs/localization/default-locale-url-prefix.md)

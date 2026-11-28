@@ -3,7 +3,6 @@
 Each file describes one rule and its acceptance test.
 
 - [Package visibility](distribution/package-visibility.md)
-- [Optional CMS](integration/optional-cms.md)
 - [Supported locales](localization/supported-locales.md)
 - [Default locale](localization/default-locale.md)
 - [Default locale URL prefix](localization/default-locale-url-prefix.md)
