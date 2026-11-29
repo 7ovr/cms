@@ -1,1 +1,1 @@
-export default { serverExternalPackages: ["@7ovr/cms"] };
+export default { serverExternalPackages: ["better-auth", "pg", "sharp"] };

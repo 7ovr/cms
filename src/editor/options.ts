@@ -4,6 +4,7 @@ export interface EditorOptions {
   passwordHash: string;
   secret: string;
   blobToken: string;
+  onPublished?: () => void | Promise<void>;
 }
 
 export class EditorAccessError extends Error {

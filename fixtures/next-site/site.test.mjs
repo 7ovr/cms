@@ -10,6 +10,7 @@ import { Client } from "pg";
 import { hashEditorPassword } from "@7ovr/cms/editor";
 import { migrate, openStore } from "@7ovr/cms/postgres";
 import { site } from "./site.mjs";
+import { checkAdmin } from "./admin-flow.mjs";
 
 async function availablePort() {
   const socket = createServer();
@@ -116,6 +117,8 @@ test("publishes a Polish draft and refreshes the public page independently of En
       .join("; ");
     const saved = await post("/api/cms/edit", save, cookie);
     assert.equal(saved.status, 200);
+    assert.equal((await post("/api/cms/edit", save, cookie)).status, 409);
+    assert.equal((await fetch(origin + "/api/cms/edit")).status, 401);
     await heading("/", "pl", "Witamy");
     const published = await post(
       "/api/cms/edit",
@@ -177,6 +180,7 @@ test("publishes a Polish draft and refreshes the public page independently of En
     const sitemap = await markup("/sitemap.xml");
     assert.ok(sitemap.includes("<loc>" + origin + "/en/news</loc>"));
     assert.ok(!sitemap.includes(origin + "/en/article"));
+    await checkAdmin(origin, password);
   } finally {
     server.kill();
     await stopped;

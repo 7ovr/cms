@@ -2,7 +2,7 @@
 
 ## Outcome and boundaries
 
-A kit developer can install @7ovr/cms, define editable pages and blog posts, and serve published content in Next.js. A future admin UI can use the protected server operations to edit, preview, upload, publish, and restore content without a site deployment. This release supplies those operations and their contracts. Opus will build the admin interface separately.
+A kit developer can install @7ovr/cms, define editable pages and blog posts, and serve published content in Next.js. The packaged React admin uses the protected editor API to discover documents, edit, preview, upload, publish, and restore content without a site deployment.
 
 Develop the package first. Use a separate copy of an existing kit for integration after the backbone works. Easy CMS and Payload are architectural references. Defer hosted 7ovr accounts, multiple editor roles, additional storage adapters, and Astro integration.
 
@@ -33,7 +33,7 @@ The host app mounts thin Next.js route handlers. Public reads return published c
 3. **Persistence and history.** Test migrations on real Postgres. Exercise save, publish and restore, rollback on failure, independent translations and stale-write conflicts. Verify an upgrade preserves content.
 4. **Protected editing and media.** Implement session, preview, write and upload contracts. Test sign-out, rotation, unauthorized operations and restoring a prior image.
 5. **Next.js integration.** Install a packed build in a test consumer, mount handlers and verify a production build. Publish an edited slug and check both paths, blog listing, sitemap and localized metadata.
-6. **Real kit and delivery.** Integrate a separate kit copy. Seed existing content without overwriting later edits. From a clean checkout verify configuration, migrations and persisted data using the hosting manager's credentials. Document install, rotation, backup and restore of database and files. Provide Opus with typed operations, validation errors, conflicts and session behavior.
+6. **Real kit and delivery.** Integrate a separate kit copy. Seed existing content without overwriting later edits. From a clean checkout verify configuration, migrations and persisted data using the hosting manager's credentials. Document install, rotation, backup and restore of database and files. Verify editor validation errors, conflicts and session behavior in the kit.
 
 ## Release checkpoint
 
@@ -53,6 +53,7 @@ Publish a page, leave another locale in draft, update shared content, then resto
 - [Shared Field Publishing](../../docs/publishing/shared-fields.md)
 - [Stale Edits](../../docs/publishing/stale-edits.md)
 - [Publication History](../../docs/publishing/history.md)
+- [Editor Catalog](../../docs/publishing/editor-catalog.md)
 - [Restore as Draft](../../docs/publishing/restore-as-draft.md)
 - [Shared Editor Password](../../docs/auth/shared-password.md)
 - [Sign-In Limits](../../docs/auth/sign-in-limits.md)

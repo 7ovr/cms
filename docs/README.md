@@ -19,6 +19,7 @@ Each file describes one rule and its acceptance test.
 - [Shared Field Publishing](publishing/shared-fields.md)
 - [Stale Edits](publishing/stale-edits.md)
 - [Publication History](publishing/history.md)
+- [Editor Catalog](publishing/editor-catalog.md)
 - [Restore as Draft](publishing/restore-as-draft.md)
 - [Shared Editor Password](auth/shared-password.md)
 - [Sign-In Limits](auth/sign-in-limits.md)

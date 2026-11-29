@@ -35,6 +35,22 @@ Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to run the integ
 
 ### Editor Backend
 
+Mount the React admin at `app/admin/page.jsx`:
+
+```jsx
+"use client";
+import { Admin } from "@7ovr/cms/admin";
+import "@7ovr/cms/admin.css";
+
+export default function AdminPage() {
+  return <Admin />;
+}
+```
+
+In `app/api/cms/edit/route.ts`, export your server-side `editor.adminHandler` as both `GET` and `POST`. Mount the auth handler as described below. Supply an `onPublished` callback to `openEditor` to refresh the site's pages and sitemap after publication. The React 19 admin uses the current site's shared-password session for every private operation. [Next.js Integration](fixtures/next-site/editor.js)
+
+The Pages and Posts lists include empty entries, drafts, and translations. Open a document, choose its language, and save changes as a draft. Preview displays the saved field values. Publish updates the selected scope. Versions can be restored to a new draft. A stale revision returns HTTP 409 and keeps the unsaved form available until the editor chooses to reload.
+
 Run the migrations, then create one editor instance in a server-only module. The host reads the settings from its deployment environment. Generate the password hash once with `await hashEditorPassword(password)` from `@7ovr/cms/editor` and generate a separate random session secret of at least 32 characters.
 
 ```ts

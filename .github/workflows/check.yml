@@ -48,4 +48,5 @@ jobs:
           npm pack --pack-destination "$consumer"
           cd "$consumer"
           npm install --no-audit --no-fund ./*.tgz
+          npx playwright install --with-deps chromium --only-shell
           node --test site.test.mjs

@@ -4,6 +4,7 @@ import type { SiteConfig } from "../schema.js";
 import { createEditorAuth } from "./auth.js";
 import type { EditorOptions } from "./options.js";
 import { uploadImage } from "./media.js";
+import { createAdminHandler } from "./handler.js";
 
 export { EditorAccessError, type EditorOptions } from "./options.js";
 import { hashPassword } from "better-auth/crypto";
@@ -20,6 +21,17 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
   const auth = createEditorAuth(options, pool);
   return {
     authHandler: auth.handler,
+    adminHandler: createAdminHandler(
+      config,
+      store,
+      auth.authorize,
+      (request) => uploadImage(pool, options.blobToken, request),
+      options.onPublished,
+    ),
+    async listEntries(request: Request) {
+      await auth.authorize(request, "GET");
+      return store.listEntries();
+    },
     async close() {
       await Promise.all([store.close(), pool.end()]);
     },

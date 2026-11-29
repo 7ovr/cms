@@ -79,6 +79,24 @@ export function openStore(config: SiteConfig, url: string) {
   }
 
   return {
+    async listEntries() {
+      return (
+        await pool.query<{
+          id: string;
+          kind: Kind;
+          model: string;
+          scope: string | null;
+          title: string | null;
+          revision: number | null;
+          liveRevision: number | null;
+        }>(
+          `SELECT e.id,e.kind,e.model,d.scope,coalesce(nullif(d.content->>'title',''),d.path) AS title,
+        d.revision,d.live_revision AS "liveRevision" FROM cms_entries e LEFT JOIN cms_drafts d
+        ON e.id=d.entry_id AND (d.scope='' OR d.scope=ANY($1::text[])) ORDER BY e.kind,e.model,e.id,d.scope`,
+          [config.locales],
+        )
+      ).rows;
+    },
     close: () => pool.end(),
     async redirectForPath(path: string): Promise<string | null> {
       const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
