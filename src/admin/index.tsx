@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "@ui-sdk/react/button";
+import { ChoiceField } from "./choice-field.js";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -106,9 +108,9 @@ export function Admin() {
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>
+          <Button type="submit" className="primary" disabled={busy}>
             Sign in
-          </button>
+          </Button>
         </form>
       </main>
     );
@@ -117,7 +119,7 @@ export function Admin() {
       <main className="cms cms-login">
         <p role="status">{error || "Loading CMS…"}</p>
         {error && (
-          <button
+          <Button
             onClick={() =>
               void run(async () => {
                 await refresh();
@@ -125,7 +127,7 @@ export function Admin() {
             }
           >
             Retry
-          </button>
+          </Button>
         )}
       </main>
     );
@@ -149,7 +151,7 @@ export function Admin() {
         <div className="cms-caption">Collections</div>
         <nav>
           {(["pages", "posts"] as const).map((k) => (
-            <button
+            <Button
               key={k}
               disabled={busy}
               aria-current={k === kind ? "page" : undefined}
@@ -157,10 +159,10 @@ export function Admin() {
             >
               <span aria-hidden="true">{k === "pages" ? "▤" : "▥"}</span>
               {label(k)}
-            </button>
+            </Button>
           ))}
         </nav>
-        <button
+        <Button
           className="cms-logout"
           disabled={busy}
           onClick={() => {
@@ -175,17 +177,17 @@ export function Admin() {
           }}
         >
           Sign out ↗
-        </button>
+        </Button>
       </aside>
       <section className="cms-work">
         <header>
-          <button onClick={() => collection(kind)} disabled={busy}>
+          <Button onClick={() => collection(kind)} disabled={busy}>
             Collections
-          </button>
+          </Button>
           <span>/</span>
-          <button onClick={() => collection(kind)} disabled={busy}>
+          <Button onClick={() => collection(kind)} disabled={busy}>
             {label(kind)}
-          </button>
+          </Button>
           {entry && (
             <>
               <span>/</span>
@@ -219,17 +221,14 @@ export function Admin() {
               <h1>{label(kind)}</h1>
               <div className="cms-actions">
                 {models.length > 1 && (
-                  <select
-                    aria-label="Content model"
+                  <ChoiceField
+                    label="Content model"
+                    choices={models}
                     value={model || models[0]}
-                    onChange={(e) => setModel(e.target.value)}
-                  >
-                    {models.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
+                    onChange={setModel}
+                  />
                 )}
-                <button
+                <Button
                   className="primary"
                   disabled={busy || !models.length}
                   onClick={() =>
@@ -245,7 +244,7 @@ export function Admin() {
                   }
                 >
                   + Create new
-                </button>
+                </Button>
               </div>
             </div>
             <div className="cms-tools">
@@ -256,15 +255,12 @@ export function Admin() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <select
-                aria-label="Display language"
+              <ChoiceField
+                label="Display language"
+                choices={catalog.site.locales}
                 value={locale}
-                onChange={(e) => setLocale(e.target.value)}
-              >
-                {catalog.site.locales.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
+                onChange={setLocale}
+              />
             </div>
             <div className="cms-scroll">
               <table>
@@ -281,7 +277,7 @@ export function Admin() {
                   {filtered.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <button
+                        <Button
                           className="cms-link"
                           onClick={() => {
                             setEntry(row);
@@ -289,7 +285,7 @@ export function Admin() {
                           }}
                         >
                           {display(row)}
-                        </button>
+                        </Button>
                       </td>
                       <td>{label(row.model)}</td>
                       {catalog.site.locales.map((l) => {

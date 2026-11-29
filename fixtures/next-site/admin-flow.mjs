@@ -23,9 +23,17 @@ export async function checkAdmin(origin, password) {
     await second.getByRole("button", { name: "Posts", exact: true }).click();
     await second.getByRole("button", { name: "From the editor", exact: true }).click();
     await second.getByLabel("Title", { exact: true }).fill("My pending edit");
-    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await page.getByRole("tab", { name: "Content", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(
+      await page
+        .getByRole("tab", { name: "Preview" })
+        .evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await page.keyboard.press("Enter");
     await page.getByRole("heading", { name: "Draft preview" }).waitFor();
-    await page.getByRole("button", { name: "Content", exact: true }).click();
+    await page.getByRole("tab", { name: "Content", exact: true }).click();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page.getByText("Published.", { exact: true }).waitFor();
     await second.getByRole("button", { name: "Save draft" }).click();
@@ -36,11 +44,14 @@ export async function checkAdmin(origin, password) {
     assert.equal(await second.getByLabel("Title", { exact: true }).inputValue(), "My pending edit");
     await second.close();
     assert.ok((await (await fetch(origin + "/from-admin")).text()).includes("From the editor"));
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("tab", { name: "Versions", exact: true }).click();
     await page.getByText("Version 2", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Restore to draft" }).click();
     await page.getByText("Restored to draft.", { exact: true }).waitFor();
-    await page.getByLabel("Editing").selectOption("en");
+    await page.getByRole("combobox", { name: "Editing", exact: true }).click();
+    await page.getByRole("option", { name: "en", exact: true }).waitFor();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
     await page.getByLabel("Path", { exact: true }).fill("/english-draft");
     await page.getByLabel("Title", { exact: true }).fill("English draft");
     await page.getByRole("button", { name: "Save draft" }).click();

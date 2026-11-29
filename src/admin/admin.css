@@ -243,7 +243,7 @@ body:has(.cms-login) {
   border-radius: 0;
   padding: 10px 4px;
 }
-.cms-tabs button[aria-pressed="true"] {
+.cms-tabs button[data-selected] {
   border-bottom: 2px solid #222;
 }
 .cms-docbar,
@@ -329,4 +329,43 @@ body:has(.cms-login) {
   max-width: min(320px, 100%);
   max-height: 240px;
   object-fit: contain;
+}
+.cms-choice-label {
+  display: block;
+  font-size: 0.85em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.cms-choice-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.cms-choice-popup {
+  min-width: var(--anchor-width);
+  max-height: var(--available-height);
+  overflow: auto;
+  z-index: 20;
+  padding: 4px;
+  background: white;
+  border: 1px solid #cececa;
+  border-radius: 5px;
+  color: #20201e;
+  font:
+    15px/1.45 Inter,
+    Arial,
+    sans-serif;
+  box-shadow: 0 4px 14px #0001;
+}
+.cms-choice-popup [role="option"] {
+  padding: 6px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.cms-choice-popup [data-highlighted] {
+  background: #efefeb;
+}
+.cms-choice-popup [data-selected] {
+  font-weight: 650;
 }

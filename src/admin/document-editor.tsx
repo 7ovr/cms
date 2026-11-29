@@ -1,4 +1,7 @@
 "use client";
+import { Tabs, TabsList, TabsTab, TabsPanel } from "@ui-sdk/react/tabs";
+import { Button } from "@ui-sdk/react/button";
+import { ChoiceField } from "./choice-field.js";
 import { useEffect, useState } from "react";
 import { api, post, endpoint, label, type Row } from "./client.js";
 import type { Draft, Publication, Snapshot } from "../postgres/index.js";
@@ -54,25 +57,22 @@ export function DocumentEditor(props: Props) {
           {props.entries.find((r) => r.id === props.row.id && r.scope === (locale || ""))?.title ||
             label(props.row.model)}
         </h1>
-        <label className="cms-locale">
-          Editing
-          <select
-            disabled={props.busy}
-            value={locale}
-            onChange={(e) => {
-              if (props.dirty && !window.confirm("Discard unsaved changes?")) return;
-              props.setDirty(false);
-              setLocale(e.target.value);
-            }}
-          >
-            {props.site.locales.map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-            {Object.values(fields).some((f) => !f.localized) && (
-              <option value="">Shared fields</option>
-            )}
-          </select>
-        </label>
+        <ChoiceField
+          label="Editing"
+          visibleLabel
+          disabled={props.busy}
+          value={locale}
+          choices={
+            Object.values(fields).some((field) => !field.localized)
+              ? [...props.site.locales, ""]
+              : props.site.locales
+          }
+          onChange={(next) => {
+            if (props.dirty && !window.confirm("Discard unsaved changes?")) return;
+            props.setDirty(false);
+            setLocale(next);
+          }}
+        />
       </div>
       <ScopeEditor key={locale} {...props} locale={locale} />
     </section>
@@ -152,214 +152,215 @@ function ScopeEditor({
     setView(next);
   }
   return (
-    <>
-      <div className="cms-tabs">
+    <Tabs
+      value={view}
+      activation="manual"
+      onValueChange={(next) => {
+        if (next) void run(() => show(next));
+      }}
+    >
+      <TabsList className="cms-tabs" aria-label="Document views">
         {["Content", "Preview", "Versions"].map((tab) => (
-          <button
-            key={tab}
-            aria-pressed={tab === view}
-            disabled={busy || (dirty && tab !== "Content")}
-            onClick={() => void run(() => show(tab))}
-          >
+          <TabsTab key={tab} value={tab} disabled={busy || !draft || (dirty && tab !== "Content")}>
             {tab}
-          </button>
+          </TabsTab>
         ))}
-      </div>
+      </TabsList>
       <p role="status" className="cms-notice">
         {notice}
       </p>
       {!draft ? (
-        <button disabled={busy} onClick={reset}>
+        <Button disabled={busy} onClick={reset}>
           Reload draft
-        </button>
-      ) : view === "Versions" ? (
-        <section>
-          <h2>Publication history</h2>
-          {!history.length && <p>No published versions.</p>}
-          {history.map((item) => (
-            <div className="cms-version" key={item.revision}>
-              <strong>Version {item.revision}</strong>
-              <time>{new Date(item.publishedAt).toLocaleString()}</time>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const revision = await post<number>({
-                      operation: "restore",
-                      scope,
-                      revision: draft.revision,
-                      publication: item.revision,
-                    });
-                    setDraft({ ...item, revision });
-                    setView("Content");
-                    setNotice("Restored to draft.");
-                    await refresh();
-                  })
-                }
-              >
-                Restore to draft
-              </button>
-            </div>
-          ))}
-        </section>
-      ) : view === "Preview" ? (
-        <section>
-          <h2>Draft preview</h2>
-          {preview ? (
-            <dl>
-              {Object.entries(preview.content).map(([key, value]) => (
-                <div key={key}>
-                  <dt>{label(key)}</dt>
-                  <dd>
-                    {typeof value === "object" ? <ImagePreview image={value} /> : String(value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p>Save a draft to preview it.</p>
-          )}
-        </section>
+        </Button>
       ) : (
         <>
-          <div className="cms-docbar">
-            <span>{dirty ? "Unsaved changes" : "Revision " + draft.revision}</span>
-            <div className="cms-actions">
-              <button disabled={busy} onClick={reset}>
-                Reload
-              </button>
-              <button
-                disabled={busy || !dirty}
-                onClick={() =>
-                  void run(async () => {
-                    const revision = await post<number>({
-                      operation: "save",
-                      scope,
-                      revision: draft.revision,
-                      snapshot: { content: draft.content, path: draft.path },
-                    });
-                    setDraft({ ...draft, revision });
-                    setDirty(false);
-                    setNotice("Draft saved.");
-                    await refresh();
-                  })
-                }
-              >
-                Save draft
-              </button>
-              <button
-                className="primary"
-                disabled={busy || dirty || !draft.revision}
-                onClick={() =>
-                  void run(async () => {
-                    const revision = await post<number>({
-                      operation: "publish",
-                      scope,
-                      revision: draft.revision,
-                    });
-                    setDraft({ ...draft, revision });
-                    setNotice("Published.");
-                    await refresh();
-                  })
-                }
-              >
-                Publish
-              </button>
-            </div>
-          </div>
-          <fieldset disabled={busy}>
-            {locale && (
-              <label>
-                Path
-                <input
-                  value={draft.path ?? ""}
-                  placeholder="/"
-                  onChange={(e) => {
-                    setDraft({ ...draft, path: e.target.value || null });
-                    setDirty(true);
-                  }}
-                />
-              </label>
+          <TabsPanel value="Versions">
+            <h2>Publication history</h2>
+            {!history.length && <p>No published versions.</p>}
+            {history.map((item) => (
+              <div className="cms-version" key={item.revision}>
+                <strong>Version {item.revision}</strong>
+                <time>{new Date(item.publishedAt).toLocaleString()}</time>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const revision = await post<number>({
+                        operation: "restore",
+                        scope,
+                        revision: draft.revision,
+                        publication: item.revision,
+                      });
+                      setDraft({ ...item, revision });
+                      setView("Content");
+                      setNotice("Restored to draft.");
+                      await refresh();
+                    })
+                  }
+                >
+                  Restore to draft
+                </Button>
+              </div>
+            ))}
+          </TabsPanel>
+          <TabsPanel value="Preview">
+            <h2>Draft preview</h2>
+            {preview ? (
+              <dl>
+                {Object.entries(preview.content).map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{label(key)}</dt>
+                    <dd>
+                      {typeof value === "object" ? <ImagePreview image={value} /> : String(value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p>Save a draft to preview it.</p>
             )}
-            {Object.entries(fields)
-              .filter(([, field]) => Boolean(field.localized) === Boolean(locale))
-              .map(([name, field]) => {
-                const value = draft.content[name];
-                if (field.type === "image") {
-                  const image = typeof value === "object" ? value : null;
+          </TabsPanel>
+          <TabsPanel value="Content">
+            <div className="cms-docbar">
+              <span>{dirty ? "Unsaved changes" : "Revision " + draft.revision}</span>
+              <div className="cms-actions">
+                <Button disabled={busy} onClick={reset}>
+                  Reload
+                </Button>
+                <Button
+                  disabled={busy || !dirty}
+                  onClick={() =>
+                    void run(async () => {
+                      const revision = await post<number>({
+                        operation: "save",
+                        scope,
+                        revision: draft.revision,
+                        snapshot: { content: draft.content, path: draft.path },
+                      });
+                      setDraft({ ...draft, revision });
+                      setDirty(false);
+                      setNotice("Draft saved.");
+                      await refresh();
+                    })
+                  }
+                >
+                  Save draft
+                </Button>
+                <Button
+                  className="primary"
+                  disabled={busy || dirty || !draft.revision}
+                  onClick={() =>
+                    void run(async () => {
+                      const revision = await post<number>({
+                        operation: "publish",
+                        scope,
+                        revision: draft.revision,
+                      });
+                      setDraft({ ...draft, revision });
+                      setNotice("Published.");
+                      await refresh();
+                    })
+                  }
+                >
+                  Publish
+                </Button>
+              </div>
+            </div>
+            <fieldset disabled={busy}>
+              {locale && (
+                <label>
+                  Path
+                  <input
+                    value={draft.path ?? ""}
+                    placeholder="/"
+                    onChange={(e) => {
+                      setDraft({ ...draft, path: e.target.value || null });
+                      setDirty(true);
+                    }}
+                  />
+                </label>
+              )}
+              {Object.entries(fields)
+                .filter(([, field]) => Boolean(field.localized) === Boolean(locale))
+                .map(([name, field]) => {
+                  const value = draft.content[name];
+                  if (field.type === "image") {
+                    const image = typeof value === "object" ? value : null;
+                    return (
+                      <div className="cms-image" key={name}>
+                        <label>
+                          {label(name)}
+                          <input
+                            type="file"
+                            accept="image/png,image/webp,image/jpeg"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file)
+                                void run(async () => {
+                                  const result = await api<{ id: string }>(
+                                    endpoint + "?operation=upload",
+                                    { method: "POST", body: file },
+                                  );
+                                  update(name, { id: result.id, alt: image?.alt ?? "" });
+                                });
+                            }}
+                          />
+                        </label>
+                        {image && (
+                          <>
+                            <ImagePreview image={image} />
+                            <label>
+                              Alt text
+                              <input
+                                value={image.alt}
+                                onChange={(e) => update(name, { ...image, alt: e.target.value })}
+                              />
+                            </label>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={image.decorative ?? false}
+                                onChange={(e) =>
+                                  update(name, { ...image, decorative: e.target.checked })
+                                }
+                              />{" "}
+                              Decorative image
+                            </label>
+                            <Button onClick={() => update(name, undefined)}>Remove image</Button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  }
                   return (
-                    <div className="cms-image" key={name}>
-                      <label>
-                        {label(name)}
+                    <label key={name}>
+                      {label(name)}
+                      {field.required ? " *" : ""}
+                      {field.type === "number" ? (
                         <input
-                          type="file"
-                          accept="image/png,image/webp,image/jpeg"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file)
-                              void run(async () => {
-                                const result = await api<{ id: string }>(
-                                  endpoint + "?operation=upload",
-                                  { method: "POST", body: file },
-                                );
-                                update(name, { id: result.id, alt: image?.alt ?? "" });
-                              });
-                          }}
+                          type="number"
+                          step="any"
+                          value={typeof value === "number" ? value : ""}
+                          onChange={(e) =>
+                            update(name, e.target.value === "" ? undefined : e.target.valueAsNumber)
+                          }
                         />
-                      </label>
-                      {image && (
-                        <>
-                          <ImagePreview image={image} />
-                          <label>
-                            Alt text
-                            <input
-                              value={image.alt}
-                              onChange={(e) => update(name, { ...image, alt: e.target.value })}
-                            />
-                          </label>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={image.decorative ?? false}
-                              onChange={(e) =>
-                                update(name, { ...image, decorative: e.target.checked })
-                              }
-                            />{" "}
-                            Decorative image
-                          </label>
-                          <button onClick={() => update(name, undefined)}>Remove image</button>
-                        </>
+                      ) : (
+                        <textarea
+                          aria-label={label(name)}
+                          rows={/body|summary|description/i.test(name) ? 4 : 1}
+                          value={typeof value === "string" ? value : ""}
+                          onChange={(e) => update(name, e.target.value)}
+                        />
                       )}
-                    </div>
+                    </label>
                   );
-                }
-                return (
-                  <label key={name}>
-                    {label(name)}
-                    {field.required ? " *" : ""}
-                    {field.type === "number" ? (
-                      <input
-                        type="number"
-                        step="any"
-                        value={typeof value === "number" ? value : ""}
-                        onChange={(e) =>
-                          update(name, e.target.value === "" ? undefined : e.target.valueAsNumber)
-                        }
-                      />
-                    ) : (
-                      <textarea
-                        aria-label={label(name)}
-                        rows={/body|summary|description/i.test(name) ? 4 : 1}
-                        value={typeof value === "string" ? value : ""}
-                        onChange={(e) => update(name, e.target.value)}
-                      />
-                    )}
-                  </label>
-                );
-              })}
-          </fieldset>
+                })}
+            </fieldset>
+          </TabsPanel>
         </>
       )}
-    </>
+    </Tabs>
   );
 }
