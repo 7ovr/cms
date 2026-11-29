@@ -243,7 +243,7 @@ body:has(.cms-login) {
   border-radius: 0;
   padding: 10px 4px;
 }
-.cms-tabs button[data-selected] {
+.cms-tabs button[aria-selected="true"] {
   border-bottom: 2px solid #222;
 }
 .cms-docbar,
@@ -342,11 +342,13 @@ body:has(.cms-login) {
   justify-content: space-between;
   gap: 14px;
 }
+.cms-choice-positioner {
+  z-index: 20;
+}
 .cms-choice-popup {
   min-width: var(--anchor-width);
   max-height: var(--available-height);
   overflow: auto;
-  z-index: 20;
   padding: 4px;
   background: white;
   border: 1px solid #cececa;

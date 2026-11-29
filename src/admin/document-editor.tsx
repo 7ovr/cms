@@ -1,6 +1,6 @@
 "use client";
-import { Tabs, TabsList, TabsTab, TabsPanel } from "@ui-sdk/react/tabs";
-import { Button } from "@ui-sdk/react/button";
+import { Tabs } from "@base-ui/react/tabs";
+import { Button } from "@base-ui/react/button";
 import { ChoiceField } from "./choice-field.js";
 import { useEffect, useState } from "react";
 import { api, post, endpoint, label, type Row } from "./client.js";
@@ -152,20 +152,19 @@ function ScopeEditor({
     setView(next);
   }
   return (
-    <Tabs
+    <Tabs.Root
       value={view}
-      activation="manual"
       onValueChange={(next) => {
-        if (next) void run(() => show(next));
+        if (typeof next === "string") void run(() => show(next));
       }}
     >
-      <TabsList className="cms-tabs" aria-label="Document views">
+      <Tabs.List activateOnFocus={false} className="cms-tabs" aria-label="Document views">
         {["Content", "Preview", "Versions"].map((tab) => (
-          <TabsTab key={tab} value={tab} disabled={busy || !draft || (dirty && tab !== "Content")}>
+          <Tabs.Tab key={tab} value={tab} disabled={busy || !draft || (dirty && tab !== "Content")}>
             {tab}
-          </TabsTab>
+          </Tabs.Tab>
         ))}
-      </TabsList>
+      </Tabs.List>
       <p role="status" className="cms-notice">
         {notice}
       </p>
@@ -175,7 +174,7 @@ function ScopeEditor({
         </Button>
       ) : (
         <>
-          <TabsPanel value="Versions">
+          <Tabs.Panel value="Versions">
             <h2>Publication history</h2>
             {!history.length && <p>No published versions.</p>}
             {history.map((item) => (
@@ -203,8 +202,8 @@ function ScopeEditor({
                 </Button>
               </div>
             ))}
-          </TabsPanel>
-          <TabsPanel value="Preview">
+          </Tabs.Panel>
+          <Tabs.Panel value="Preview">
             <h2>Draft preview</h2>
             {preview ? (
               <dl>
@@ -220,8 +219,8 @@ function ScopeEditor({
             ) : (
               <p>Save a draft to preview it.</p>
             )}
-          </TabsPanel>
-          <TabsPanel value="Content">
+          </Tabs.Panel>
+          <Tabs.Panel value="Content">
             <div className="cms-docbar">
               <span>{dirty ? "Unsaved changes" : "Revision " + draft.revision}</span>
               <div className="cms-actions">
@@ -358,9 +357,9 @@ function ScopeEditor({
                   );
                 })}
             </fieldset>
-          </TabsPanel>
+          </Tabs.Panel>
         </>
       )}
-    </Tabs>
+    </Tabs.Root>
   );
 }

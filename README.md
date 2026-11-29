@@ -35,7 +35,7 @@ Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to run the integ
 
 ### Editor Backend
 
-The admin uses Vercel Labs UI SDK for action buttons, language and model selectors, and keyboard navigation between document panels. Its visual styles ship with the CMS. [UI SDK](https://ui-sdk.dev/)
+The admin uses Base UI for action buttons, language and model selectors, and keyboard navigation between document panels. Its visual styles ship with the CMS. [Base UI](https://base-ui.com/react/overview/about)
 
 Mount the React admin at `app/admin/page.jsx`:
 
