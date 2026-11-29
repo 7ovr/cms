@@ -1,13 +1,16 @@
-import { store } from "../../publication";
+import { editor as cms } from "../../editor";
 
 export const dynamic = "force-static";
 export default async function Blog() {
-  const { paths } = await store.publishedRoutes("posts");
+  const paths = await cms.paths("posts");
+  const articles = await Promise.all(paths.map((path) => cms.read(path, "posts", "article")));
   return (
     <ul>
-      {paths.map((path) => (
-        <li key={path}>
-          <a href={path}>{path}</a>
+      {articles.map(({ pathname, content, locale }) => (
+        <li key={pathname}>
+          <a href={pathname} lang={locale}>
+            {content.title}
+          </a>
         </li>
       ))}
     </ul>

@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import sharp from "sharp";
 import { put } from "@vercel/blob";
 import type { Pool } from "pg";
+import type { EditorOptions } from "@/editor/options";
 
 const maxUploadBytes = 3 * 1024 * 1024;
 
@@ -27,7 +30,61 @@ async function imageBody(request: Request) {
   return Buffer.concat(chunks);
 }
 
-export async function uploadImage(pool: Pool, token: string, request: Request) {
+export function mediaStorage({ blobToken, localMediaDirectory, origin }: EditorOptions) {
+  if (localMediaDirectory) {
+    if (blobToken || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
+      throw new Error("Local media requires a loopback origin and no Blob token");
+    return {
+      async put(id: string, bytes: Buffer) {
+        await mkdir(localMediaDirectory, { recursive: true });
+        await writeFile(join(localMediaDirectory, id + ".webp"), bytes, { flag: "wx" });
+        return "/api/cms/media/" + id;
+      },
+      async get(id: string) {
+        if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
+          return new Response(null, { status: 404 });
+        try {
+          const bytes = await readFile(join(localMediaDirectory, id + ".webp"));
+          return new Response(new Uint8Array(bytes), {
+            headers: {
+              "Content-Type": "image/webp",
+              "Cache-Control": "public, max-age=31536000, immutable",
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        } catch (error) {
+          if (error instanceof Error && "code" in error && error.code === "ENOENT")
+            return new Response(null, { status: 404 });
+          throw error;
+        }
+      },
+    };
+  }
+  if (!blobToken)
+    throw new Error(
+      "Image storage is unavailable. Configure BLOB_READ_WRITE_TOKEN or CMS_LOCAL_MEDIA_DIRECTORY to upload images.",
+    );
+  return {
+    async put(id: string, bytes: Buffer) {
+      const blob = await put("cms/media/" + id + ".webp", bytes, {
+        access: "public",
+        token: blobToken,
+        contentType: "image/webp",
+        addRandomSuffix: false,
+      });
+      return blob.url;
+    },
+    async get(_id: string) {
+      return new Response(null, { status: 404 });
+    },
+  };
+}
+
+export async function uploadImage(
+  pool: Pool,
+  storage: ReturnType<typeof mediaStorage>,
+  request: Request,
+) {
   const input = sharp(await imageBody(request), {
     limitInputPixels: 16_000_000,
     failOn: "warning",
@@ -42,12 +99,7 @@ export async function uploadImage(pool: Pool, token: string, request: Request) {
     "INSERT INTO cms_media(id,pathname,width,height,bytes) VALUES ($1,$2,$3,$4,$5)",
     [id, pathname, info.width, info.height, data.length],
   );
-  const blob = await put(pathname, data, {
-    access: "public",
-    token,
-    contentType: "image/webp",
-    addRandomSuffix: false,
-  });
-  await pool.query("UPDATE cms_media SET url=$2 WHERE id=$1", [id, blob.url]);
-  return { id, url: blob.url, width: info.width, height: info.height };
+  const url = await storage.put(id, data);
+  await pool.query("UPDATE cms_media SET url=$2 WHERE id=$1", [id, url]);
+  return { id, url, width: info.width, height: info.height };
 }

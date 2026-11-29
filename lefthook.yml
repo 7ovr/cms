@@ -6,4 +6,4 @@ pre-commit:
       run: pnpm exec oxlint {staged_files}
     format:
       glob: "*.{ts,tsx,js,mjs,json,md,yml,yaml}"
-      run: pnpm exec oxfmt --check {staged_files}
+      run: pnpm run format:check

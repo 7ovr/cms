@@ -71,6 +71,19 @@ test(
       blobToken: "vercel_blob_rw_fixture_local",
     };
     const editor = openEditor(site, options);
+    const textOnly = openEditor(site, { ...options, blobToken: undefined });
+    t.after(() => textOnly.close());
+    const textCookie = await signIn(textOnly, password);
+    const unavailable = await textOnly.adminHandler(
+      request("/api/cms/edit?operation=upload", {
+        method: "POST",
+        cookie: textCookie,
+        body: "image",
+      }),
+    );
+    assert.equal(unavailable.status, 422);
+    assert.match((await unavailable.json()).error, /Image storage is unavailable/);
+    assert.equal((await textOnly.readLocalMedia(randomUUID())).status, 404);
     const store = openStore(site, testUrl);
     t.after(() => Promise.all([editor.close(), store.close()]));
     const scope = { entryId: randomUUID(), locale: "pl" };

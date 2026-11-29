@@ -1,13 +1,17 @@
 import { z } from "zod";
-import { RevisionConflict, type openStore } from "../postgres/index.js";
-import type { SiteConfig } from "../schema.js";
-import type { Snapshot } from "../postgres/index.js";
-import { EditorAccessError } from "./options.js";
+import { RevisionConflict, type openStore } from "@/postgres/index";
+import type { SiteConfig } from "@/schema";
+import type { Scope, Snapshot } from "@/postgres/index";
+import { EditorAccessError, type EditorOptions } from "@/editor/options";
 
 const scope = z.object({ entryId: z.uuid(), locale: z.string().min(1).nullable() });
 const revision = z.number().int().nonnegative();
 const operation = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("create"), kind: z.enum(["pages", "posts"]), model: z.string() }),
+  z.object({
+    operation: z.literal("create"),
+    kind: z.enum(["pages", "posts"]),
+    model: z.string(),
+  }),
   z.object({
     operation: z.literal("save"),
     scope,
@@ -15,6 +19,8 @@ const operation = z.discriminatedUnion("operation", [
     snapshot: z.object({ path: z.string().nullable(), content: z.record(z.string(), z.unknown()) }),
   }),
   z.object({ operation: z.literal("publish"), scope, revision }),
+  z.object({ operation: z.literal("unpublish"), scope, revision }),
+  z.object({ operation: z.literal("refresh"), scope }),
   z.object({ operation: z.literal("restore"), scope, revision, publication: revision }),
 ]);
 
@@ -26,10 +32,12 @@ function definitions(group: SiteConfig["pages"]) {
     Object.entries(group ?? {}).map(([name, fields]) => [
       name,
       Object.fromEntries(
-        Object.entries(fields).map(([key, { type, localized, required }]) => [
-          key,
-          { type, localized, required },
-        ]),
+        Object.entries(fields).map(
+          ([key, { type, localized, required, section, label, help, multiline }]) => [
+            key,
+            { type, localized, required, section, label, help, multiline },
+          ],
+        ),
       ),
     ]),
   );
@@ -40,8 +48,17 @@ export function createAdminHandler(
   store: ReturnType<typeof openStore>,
   authorize: (request: Request, method: "GET" | "POST") => Promise<void>,
   upload: (request: Request) => Promise<unknown>,
-  onPublished?: () => void | Promise<void>,
+  onPublished?: EditorOptions["onPublished"],
 ) {
+  async function refresh(scope: Scope) {
+    try {
+      await onPublished?.(scope);
+      return true;
+    } catch (error) {
+      console.error("CMS publication cache refresh failed", scope, error);
+      return false;
+    }
+  }
   return async function handler(request: Request): Promise<Response> {
     try {
       if (request.method !== "GET" && request.method !== "POST")
@@ -60,8 +77,10 @@ export function createAdminHandler(
             site: {
               locales: config.locales,
               defaultLocale: config.defaultLocale,
+              prefixDefaultLocale: config.prefixDefaultLocale ?? false,
               pages: definitions(config.pages),
               posts: definitions(config.posts),
+              hostPages: config.hostPages ?? [],
             },
           });
         const target = scope.parse({
@@ -81,19 +100,18 @@ export function createAdminHandler(
         return json(await store.restoreDraft(input.scope, input.revision, input.publication));
       if (input.operation === "save")
         return json(await store.saveDraft(input.scope, input.revision, input.snapshot as Snapshot));
-      const published = await store.publish(input.scope, input.revision);
-      try {
-        await onPublished?.();
-      } catch {
-        return json(
-          {
-            revision: published,
-            error: "Published successfully. The site cache could not be refreshed.",
-          },
-          503,
-        );
+      if (input.operation === "refresh") {
+        return (await refresh(input.scope))
+          ? json(null)
+          : json({ error: "The site cache could not be refreshed. Try again." }, 503);
       }
-      return json(published);
+      const published =
+        input.operation === "unpublish"
+          ? await store.unpublish(input.scope, input.revision)
+          : await store.publish(input.scope, input.revision);
+      return (await refresh(input.scope))
+        ? json(published)
+        : json({ revision: published, refreshPending: true });
     } catch (error) {
       if (error instanceof EditorAccessError)
         return json(
@@ -111,7 +129,7 @@ export function createAdminHandler(
         return json({ error: "This URL is already published." }, 409);
       if (
         error instanceof Error &&
-        /^(Missing |Unknown |Invalid |Wrong scope|Shared fields|Expected |Reserved |Path collides|Public path collision|Image exceeds|Input buffer)/.test(
+        /^(Missing |Unknown |Invalid |Wrong scope|Shared fields|Choose a translation|Published paths differ|Expected |Reserved |Path collides|Public path collision|Image exceeds|Image storage is unavailable|Input buffer)/.test(
           error.message,
         )
       )

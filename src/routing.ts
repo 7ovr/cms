@@ -1,4 +1,4 @@
-import type { SiteConfig } from "./schema.js";
+import type { SiteConfig } from "@/schema";
 
 export interface PublishedRoute {
   readonly entryId: string;
@@ -6,7 +6,7 @@ export interface PublishedRoute {
   readonly path: string;
 }
 
-function pathname(input: string): string {
+export function pathname(input: string): string {
   if (input === "/") return "/";
   if (!input.startsWith("/")) throw new Error("Expected absolute pathname");
   const segments = input.slice(1).replace(/\/$/, "").split("/");
@@ -34,6 +34,7 @@ export function createRouteIndex(
   published: readonly (PublishedRoute & { readonly previousPaths?: readonly string[] })[],
 ) {
   const locales = new Set(config.locales);
+  const fold = (value: string) => decodeURIComponent(value).toLowerCase().normalize("NFC");
   const reserved = [
     "/admin",
     "/api",
@@ -41,14 +42,16 @@ export function createRouteIndex(
     "/sitemap.xml",
     "/robots.txt",
     ...(config.reservedPaths ?? []),
-  ].map(pathname);
+  ].map((value) => fold(pathname(value)));
   function isReserved(path: string) {
+    path = fold(path);
     return reserved.some((base) => base === "/" || path === base || path.startsWith(base + "/"));
   }
   for (const locale of locales) {
     if (isReserved("/" + locale)) throw new Error("Reserved locale prefix: " + locale);
   }
   const paths = new Map<string, PublishedRoute>();
+  const canonicalPaths = new Map<string, string>();
   const redirects = new Map<string, string>();
   const translations = new Map<string, Map<string, string>>();
   for (const route of published) {
@@ -61,16 +64,18 @@ export function createRouteIndex(
     )
       throw new Error("Path collides with locale prefix: " + suffix);
     const path = prefixed ? "/" + route.locale + (suffix === "/" ? "" : suffix) : suffix;
-    if (isReserved(path) || paths.has(path)) throw new Error("Public path collision: " + path);
+    if (isReserved(path) || canonicalPaths.has(fold(path)))
+      throw new Error("Public path collision: " + path);
     const languages = translations.get(route.entryId) ?? new Map<string, string>();
     if (languages.has(route.locale))
       throw new Error("Duplicate published translation: " + route.entryId);
     languages.set(route.locale, path);
     translations.set(route.entryId, languages);
+    canonicalPaths.set(fold(path), path);
     paths.set(path, { entryId: route.entryId, locale: route.locale, path: route.path });
     for (const previous of route.previousPaths ?? []) {
       const source = pathname(previous);
-      if (!isReserved(source)) redirects.set(source, path);
+      if (!isReserved(source)) redirects.set(fold(source), path);
     }
   }
   return {
@@ -102,8 +107,15 @@ export function createRouteIndex(
       };
     },
     resolve(input: string) {
-      const path = pathname(input);
-      if (path === "/" && config.prefixDefaultLocale)
+      let path: string;
+      try {
+        path = pathname(input);
+      } catch {
+        return { status: 404 } as const;
+      }
+      if (path === "/" && !paths.has("/") && redirects.has("/"))
+        return { status: 308, location: redirects.get("/")! } as const;
+      if (path === "/" && config.prefixDefaultLocale && paths.has("/" + config.defaultLocale))
         return { status: 307, location: "/" + config.defaultLocale } as const;
       const [, first, ...rest] = path.split("/");
       const locale = config.locales.find((code) => code.toLowerCase() === first.toLowerCase());
@@ -113,14 +125,14 @@ export function createRouteIndex(
           locale === config.defaultLocale && !config.prefixDefaultLocale
             ? suffix || "/"
             : "/" + locale + suffix;
-        if (canonical !== path && paths.has(canonical))
-          return { status: 308, location: canonical } as const;
-        if (canonical !== path && redirects.has(canonical))
-          return { status: 308, location: redirects.get(canonical)! } as const;
+        const target = canonicalPaths.get(fold(canonical));
+        if (target && target !== path) return { status: 308, location: target } as const;
+        if (canonical !== path && redirects.has(fold(canonical)))
+          return { status: 308, location: redirects.get(fold(canonical))! } as const;
       }
       const route = paths.get(path);
       if (!route) {
-        const destination = redirects.get(path);
+        const destination = canonicalPaths.get(fold(path)) ?? redirects.get(fold(path));
         if (destination) return { status: 308, location: destination } as const;
         return { status: 404 } as const;
       }

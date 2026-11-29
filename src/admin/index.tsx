@@ -1,7 +1,57 @@
 "use client";
-import { Button } from "@base-ui/react/button";
-import { ChoiceField } from "./choice-field.js";
-import { useEffect, useState } from "react";
+import { useAdminLanguage } from "@/admin/i18n";
+import { ThemeProvider, useAdminTheme } from "@/admin/theme";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/admin/ui/select";
+import { languageLabel } from "@/admin/language-select";
+import { Separator } from "@/admin/ui/separator";
+import { indexCollections, publicationSummary } from "@/admin/collection-index";
+import { publicUrl, seoFields } from "@/admin/seo";
+import { DocumentEditor, type DocumentView } from "@/admin/document-editor";
+import { StatePanel } from "@/admin/state-panel";
+import { AdminLanguageContext, type AdminLanguage } from "@/admin/i18n";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDownIcon,
+  FileTextIcon,
+  LanguagesIcon,
+  LogOutIcon,
+  NewspaperIcon,
+  PlusIcon,
+  SunMoonIcon,
+  UserRoundIcon,
+  type LucideIcon,
+} from "lucide-react";
+
+import { CollectionTable } from "@/admin/collection-table";
+import { Button } from "@/admin/ui/button";
+import { Avatar, AvatarFallback } from "@/admin/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/admin/ui/popover";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/admin/ui/breadcrumb";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/admin/ui/dropdown-menu";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/admin/ui/field";
+import { Input } from "@/admin/ui/input";
+import { Spinner } from "@/admin/ui/spinner";
 import {
   api,
   endpoint,
@@ -9,39 +59,356 @@ import {
   message,
   post,
   RequestError,
-  state,
   type Catalog,
   type Kind,
   type Row,
-} from "./client.js";
-import { DocumentEditor } from "./document-editor.js";
+} from "@/admin/client";
+import { DiscardDialog } from "@/admin/discard-dialog";
+import { previewPathname } from "@/admin/preview";
 
-export function Admin() {
+function historyPosition() {
+  const browser = window as Window & { navigation?: { currentEntry?: { index: number } } };
+  return browser.navigation?.currentEntry?.index ?? window.history.state?.cmsPosition ?? 0;
+}
+
+const kinds = ["pages", "posts"] as const;
+
+const kindIcons = { pages: FileTextIcon, posts: NewspaperIcon };
+
+interface AdminBrand {
+  name: string;
+  logoSrc?: string;
+}
+
+function Brand({ brand }: { brand?: AdminBrand }) {
+  if (brand?.logoSrc)
+    return (
+      <img
+        src={brand.logoSrc}
+        alt={brand.name}
+        width={32}
+        height={32}
+        className="size-8 shrink-0 object-contain"
+      />
+    );
+  return (
+    <svg role="img" aria-label="7Ovr" viewBox="0 0 24 24" fill="currentColor" className="size-8">
+      <rect x="3" y="3" width="8" height="8" transform="rotate(-6 7 7)" />
+      <rect x="3" y="13" width="8" height="8" transform="rotate(5 7 17)" />
+      <rect x="13" y="13" width="8" height="8" transform="rotate(-4 17 17)" />
+      <rect x="13" y="3" width="8" height="8" transform="rotate(15 17 7)" />
+    </svg>
+  );
+}
+
+function SignIn({
+  brand,
+  changeInterfaceLanguage,
+  error,
+  busy,
+  onSubmit,
+}: {
+  brand?: AdminBrand;
+  changeInterfaceLanguage: (value: AdminLanguage) => void;
+  error: string;
+  busy: boolean;
+  onSubmit: (password: FormDataEntryValue | null) => void;
+}) {
+  const { t, uiLanguage } = useAdminLanguage();
+  const { theme } = useAdminTheme();
+  const [passwordMissing, setPasswordMissing] = useState(false);
+  return (
+    <main
+      data-cms-theme={theme}
+      lang={uiLanguage}
+      className="cms-root flex min-h-dvh items-center justify-center bg-background p-6 font-sans text-foreground antialiased"
+    >
+      <div className="flex w-full max-w-[22rem] flex-col items-stretch gap-5">
+        <header className="flex flex-col items-center gap-5 text-center">
+          <Brand brand={brand} />
+          <div className="flex flex-col gap-1">
+            <h1 className="text-document-title">{t("Sign in")}</h1>
+            <p className="text-sm text-muted-foreground">
+              {t("Enter the editor password for this site.")}
+            </p>
+          </div>
+        </header>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(new FormData(event.currentTarget).get("password"));
+          }}
+        >
+          <FieldGroup className="gap-4">
+            <Field data-invalid={passwordMissing || error ? true : undefined}>
+              <FieldLabel htmlFor="cms-password">{t("Password")}</FieldLabel>
+              <Input
+                id="cms-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={passwordMissing || error ? true : undefined}
+                aria-describedby={passwordMissing ? "cms-password-error" : undefined}
+                onInvalid={(event) => {
+                  event.preventDefault();
+                  setPasswordMissing(true);
+                  event.currentTarget.focus();
+                }}
+                onChange={() => setPasswordMissing(false)}
+                required
+                autoFocus
+              />
+              {passwordMissing && (
+                <FieldError id="cms-password-error">{t("Password is required.")}</FieldError>
+              )}
+              {error && !passwordMissing && (
+                <StatePanel
+                  role="alert"
+                  title={t("Sign-in needs your attention")}
+                  description={error}
+                />
+              )}
+            </Field>
+            <Button type="submit" disabled={busy} className="w-full">
+              {busy && <Spinner />}
+              {t("Sign in")}
+            </Button>
+          </FieldGroup>
+        </form>
+
+        <Separator />
+        <Preferences onChange={changeInterfaceLanguage} />
+      </div>
+    </main>
+  );
+}
+
+export interface AdminProps {
+  defaultLanguage?: AdminLanguage;
+  brand?: AdminBrand;
+  previewPath?: string;
+}
+
+export type { AdminLanguage } from "@/admin/i18n";
+export function Admin({ defaultLanguage = "en", ...props }: AdminProps = {}) {
+  const [language, setLanguage] = useState<AdminLanguage>(defaultLanguage);
+  return (
+    <AdminLanguageContext.Provider value={language}>
+      <ThemeProvider>
+        <Workspace {...props} changeInterfaceLanguage={setLanguage} />
+      </ThemeProvider>
+    </AdminLanguageContext.Provider>
+  );
+}
+function Preferences({ onChange }: { onChange: (value: AdminLanguage) => void }) {
+  const { t, uiLanguage } = useAdminLanguage();
+  const { theme, changeTheme } = useAdminTheme();
+  return (
+    <div className="grid w-full gap-2">
+      <PreferenceSelect
+        label={t("Interface language")}
+        icon={LanguagesIcon}
+        value={uiLanguage}
+        items={["en", "pl"].map((value) => ({ value, label: languageLabel(value, uiLanguage) }))}
+        onChange={(value) => {
+          if (value === "en" || value === "pl") onChange(value);
+        }}
+      />
+      <PreferenceSelect
+        label={t("Theme")}
+        icon={SunMoonIcon}
+        value={theme}
+        items={[
+          { value: "system", label: t("System") },
+          { value: "light", label: t("Light") },
+          { value: "dark", label: t("Dark") },
+        ]}
+        onChange={(value) => {
+          if (value === "system" || value === "light" || value === "dark") changeTheme(value);
+        }}
+      />
+    </div>
+  );
+}
+function PreferenceSelect({
+  label,
+  icon: Icon,
+  value,
+  items,
+  onChange,
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  items: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span data-slot="preference-label" className="text-[0.9375rem] font-medium text-foreground">
+        {label}
+      </span>
+      <Select
+        items={items}
+        value={value}
+        onValueChange={(v) => {
+          if (v) onChange(v);
+        }}
+      >
+        <SelectTrigger size="sm" aria-label={label} className="w-32 shrink-0 gap-1 px-2 text-xs">
+          <Icon aria-hidden="true" className="size-3.5" />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="end" alignItemWithTrigger={false}>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+function Workspace({
+  brand,
+  previewPath,
+  changeInterfaceLanguage,
+}: AdminProps & { changeInterfaceLanguage: (value: AdminLanguage) => void }) {
+  const { t, uiLanguage } = useAdminLanguage();
+  const { theme } = useAdminTheme();
+  const preview = useMemo(() => previewPathname(previewPath), [previewPath]);
   const [catalog, setCatalog] = useState<Catalog | null>(null),
     [login, setLogin] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Kind>("pages"),
-    [entry, setEntry] = useState<Row | null>(null),
-    [locale, setLocale] = useState(""),
-    [search, setSearch] = useState(""),
-    [model, setModel] = useState("");
-  const [dirty, setDirty] = useState(false);
+    [entryId, setEntryId] = useState<string | null>(null),
+    [locale, setLocale] = useState("");
+
+  const [pagesExpanded, setPagesExpanded] = useState(true);
+  const [session, setSession] = useState(0);
+  const [dirty, setDirty] = useState(false),
+    [leaving, setLeaving] = useState<(() => void) | null>(null);
+
+  const [view, setView] = useState<DocumentView>("content");
+  const position = useRef(0);
+  const replay = useRef(false);
+
+  function restoreLocation(data: Catalog) {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("entry");
+    const row = id ? data.entries.find((item) => item.id === id) : undefined;
+    const collection = url.searchParams.get("collection");
+    const available = kinds.filter((key) => Object.keys(data.site[key] ?? {}).length);
+    const language = url.searchParams.get("locale");
+    const tab = url.searchParams.get("tab");
+    const nextView =
+      row &&
+      (tab === "preview" ||
+        tab === "history" ||
+        (tab === "seo" && seoFields(data.site[row.kind]?.[row.model] ?? {}).length))
+        ? tab
+        : "content";
+    setView(nextView);
+    const nextKind =
+      row?.kind ?? available.find((key) => key === collection) ?? available[0] ?? "pages";
+    setKind(nextKind);
+    setPagesExpanded(nextKind === "pages");
+    setEntryId(row?.id ?? null);
+    setLocale(
+      language && data.site.locales.includes(language) ? language : data.site.defaultLocale,
+    );
+    if ((id && !row) || (tab !== null && nextView === "content")) {
+      if (!row) url.searchParams.delete("entry");
+      if (nextView === "content") url.searchParams.delete("tab");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }
+
+  function navigate(
+    nextKind: Kind,
+    id: string | null,
+    language: string,
+    nextView: DocumentView = "content",
+    replace = false,
+  ) {
+    const url = new URL(window.location.href);
+    if (nextView === "content") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", nextView);
+    if (nextKind === "pages") url.searchParams.delete("collection");
+    else url.searchParams.set("collection", nextKind);
+    if (id) url.searchParams.set("entry", id);
+    else url.searchParams.delete("entry");
+    if (language && language !== catalog?.site.defaultLocale)
+      url.searchParams.set("locale", language);
+    else url.searchParams.delete("locale");
+    if (url.href !== window.location.href) {
+      if (!replace) position.current++;
+      window.history[replace ? "replaceState" : "pushState"](
+        { cmsPosition: position.current },
+        "",
+        url,
+      );
+    }
+    setView(nextView);
+    setKind(nextKind);
+    if (kind !== nextKind || entryId !== id || !id) setPagesExpanded(nextKind === "pages");
+    setEntryId(id);
+    setLocale(language);
+    setError("");
+  }
+
+  useEffect(() => {
+    position.current = historyPosition();
+    window.history.replaceState({ ...window.history.state, cmsPosition: position.current }, "");
+  }, []);
+  useEffect(() => {
+    if (!catalog) return;
+    function onPop() {
+      const next = historyPosition();
+      const delta = next - position.current;
+      if (!delta && !replay.current) return;
+      const params = new URLSearchParams(window.location.search);
+      const sameDraft =
+        entryId !== null &&
+        entryId === params.get("entry") &&
+        locale === (params.get("locale") ?? catalog!.site.defaultLocale);
+      if (!sameDraft && (dirty || busy) && !replay.current) {
+        window.history.go(-delta);
+        if (!busy)
+          setLeaving(() => () => {
+            replay.current = true;
+            window.history.go(delta);
+          });
+        return;
+      }
+      replay.current = false;
+      position.current = next;
+      if (!sameDraft) setDirty(false);
+      setError("");
+      restoreLocation(catalog!);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [catalog, dirty, busy, entryId, locale]);
+
   function report(e: unknown) {
     if (e instanceof RequestError && e.status === 401) {
       setLogin(true);
-      setCatalog(null);
-      setEntry(null);
-      setDirty(false);
+      setError(
+        catalog && !login ? t("Your session expired. Sign in to continue editing.") : t(message(e)),
+      );
+      return;
     }
-    setError(message(e));
+    setError(t(message(e)));
   }
   async function refresh() {
     const data = await api<Catalog>(endpoint);
     setCatalog(data);
-    setLocale((current) =>
-      data.site.locales.includes(current) ? current : data.site.defaultLocale,
-    );
+    restoreLocation(data);
     return data;
   }
   useEffect(() => {
@@ -56,17 +423,18 @@ export function Admin() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  function leave() {
-    return !dirty || window.confirm("Discard unsaved changes?");
+
+  function guard(action: () => void) {
+    if (dirty) setLeaving(() => action);
+    else action();
   }
-  function collection(next: Kind) {
-    if (!leave()) return;
-    setDirty(false);
-    setKind(next);
-    setEntry(null);
-    setSearch("");
-    setModel("");
-    setError("");
+  function openCollection(next: Kind) {
+    guard(() => {
+      setDirty(false);
+      navigate(next, null, locale);
+
+      setError("");
+    });
   }
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -79,236 +447,401 @@ export function Admin() {
       setBusy(false);
     }
   }
-  const brand = (
-    <span className="cms-brand">
-      <span aria-hidden="true" className="cms-mark">
-        C
-      </span>
-      CMS
-    </span>
+  function create(model: string) {
+    void run(async () => {
+      const id = await post<string>({ operation: "create", kind, model });
+      await refresh();
+      navigate(kind, id, locale);
+    });
+  }
+
+  const collections = useMemo(() => indexCollections(catalog?.entries ?? []), [catalog?.entries]);
+  const signIn = (
+    <SignIn
+      changeInterfaceLanguage={changeInterfaceLanguage}
+      brand={brand}
+      error={error}
+      busy={busy}
+      onSubmit={(password) =>
+        void run(async () => {
+          await post({ password }, "/api/cms/auth/password");
+          await refresh();
+          setLogin(false);
+          setSession((value) => value + 1);
+        })
+      }
+    />
   );
-  if (login)
-    return (
-      <main className="cms cms-login">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const password = new FormData(e.currentTarget).get("password");
-            void run(async () => {
-              await post({ password }, "/api/cms/auth/password");
-              await refresh();
-              setLogin(false);
-            });
-          }}
-        >
-          {brand}
-          <h1>Sign in</h1>
-          <label>
-            Password
-            <input name="password" type="password" autoComplete="current-password" required />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <Button type="submit" className="primary" disabled={busy}>
-            Sign in
-          </Button>
-        </form>
-      </main>
-    );
+  if (login && !catalog) return signIn;
   if (!catalog)
     return (
-      <main className="cms cms-login">
-        <p role="status">{error || "Loading CMS…"}</p>
-        {error && (
-          <Button
-            onClick={() =>
-              void run(async () => {
-                await refresh();
-              })
-            }
+      <main
+        data-cms-theme={theme}
+        lang={uiLanguage}
+        className="cms-root flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-6 font-sans text-foreground antialiased"
+      >
+        {error ? (
+          <StatePanel
+            role="alert"
+            media={<Brand brand={brand} />}
+            title={t("Could not load your workspace")}
+            description={error}
           >
-            Retry
-          </Button>
+            <Button onClick={() => void run(async () => void (await refresh()))}>
+              {t("Retry")}
+            </Button>
+          </StatePanel>
+        ) : (
+          <StatePanel
+            media={<Brand brand={brand} />}
+            title={t("Loading workspace")}
+            description={t(
+              "Preparing your workspace and loading the pages and posts you can edit.",
+            )}
+          >
+            <Spinner />
+          </StatePanel>
         )}
       </main>
     );
-  const rows = catalog.entries.filter((row) => row.kind === kind);
-  const documents = Array.from(new Map(rows.map((row) => [row.id, row])).values());
-  const models = Object.keys(catalog.site[kind] ?? {});
-  function display(row: Row) {
-    return (
-      rows.find((r) => r.id === row.id && r.scope === locale)?.title ||
-      rows.find((r) => r.id === row.id && r.title)?.title ||
-      label(row.model)
-    );
-  }
-  const filtered = documents.filter((row) =>
-    display(row).toLowerCase().includes(search.toLowerCase()),
+
+  const site = catalog.site;
+  const collection = collections[kind];
+  const documents = Array.from(collection.values(), (document) => document.row);
+  const models = Object.keys(site[kind] ?? {}).filter(
+    (model) =>
+      kind !== "pages" ||
+      !site.hostPages?.includes(model) ||
+      !documents.some((row) => row.model === model),
   );
+  const entry = entryId ? (collection.get(entryId)?.row ?? null) : null;
+  const countOf = (target: Kind) => collections[target].size;
+  function display(row: Row) {
+    const document = collections[row.kind].get(row.id)!;
+    const translated = document.scopes.get(locale)?.title;
+    const fallback = document.fallbackTitle;
+    const pageName =
+      row.kind === "pages" && site.hostPages?.includes(row.model)
+        ? label(row.model)
+        : row.kind === "pages" && document.scopes.get(site.defaultLocale)?.path === "/"
+          ? t("Home")
+          : undefined;
+    return {
+      pageName,
+      text:
+        pageName ||
+        translated ||
+        fallback ||
+        t("Untitled {{model}}", { model: label(row.model).toLowerCase() }),
+      translated: Boolean(translated),
+    };
+  }
   return (
-    <main className="cms cms-shell">
-      <aside>
-        {brand}
-        <div className="cms-caption">Collections</div>
-        <nav>
-          {(["pages", "posts"] as const).map((k) => (
-            <Button
-              key={k}
-              disabled={busy}
-              aria-current={k === kind ? "page" : undefined}
-              onClick={() => collection(k)}
-            >
-              <span aria-hidden="true">{k === "pages" ? "▤" : "▥"}</span>
-              {label(k)}
-            </Button>
-          ))}
-        </nav>
-        <Button
-          className="cms-logout"
-          disabled={busy}
-          onClick={() => {
-            if (leave())
-              void run(async () => {
-                await post({}, "/api/cms/auth/sign-out");
-                setCatalog(null);
-                setLogin(true);
-                setEntry(null);
-                setDirty(false);
-              });
-          }}
+    <>
+      {login && signIn}
+      <main
+        data-cms-theme={theme}
+        lang={uiLanguage}
+        hidden={login}
+        className="cms-root cms-workspace grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-foreground antialiased md:grid-cols-[248px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:bg-muted"
+      >
+        <aside className="flex max-h-[50dvh] min-w-0 flex-wrap items-center gap-3 overflow-y-auto border-b bg-muted/40 px-3 py-2 md:max-h-none md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:border-b-0 md:bg-transparent md:py-5">
+          <div className="flex min-w-0 max-w-full items-center gap-2 px-2">
+            <span aria-hidden="true" className="shrink-0">
+              <Brand brand={brand} />
+            </span>
+            <span className="truncate font-medium">{brand?.name ?? "7Ovr"}</span>
+          </div>
+          <div className="flex-1 md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button disabled={busy} variant="ghost" aria-label={t("Choose collection")} />
+                }
+              >
+                {t(label(kind))}
+                <ChevronDownIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>{t("Collections")}</DropdownMenuLabel>
+                  {kinds
+                    .filter((k) => Object.keys(site[k] ?? {}).length)
+                    .map((k) => (
+                      <DropdownMenuItem key={k} onClick={() => openCollection(k)}>
+                        {t(label(k))}
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <nav
+            aria-label={t("Collections")}
+            className="hidden min-w-0 flex-1 flex-wrap gap-1 md:flex md:flex-col"
+          >
+            <p className="hidden px-2 pb-1 text-xs font-medium text-muted-foreground md:block">
+              {t("Collections")}
+            </p>
+            {kinds
+              .filter((k) => Object.keys(site[k] ?? {}).length)
+              .map((k) => {
+                const Icon = kindIcons[k];
+                return (
+                  <div key={k}>
+                    <div
+                      data-active={k === kind || undefined}
+                      className="flex items-center border-l-2 border-transparent data-active:border-l-foreground data-active:bg-foreground/10"
+                    >
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        aria-current={k === kind ? "page" : undefined}
+                        onClick={() => openCollection(k)}
+                        className="min-w-0 flex-1 justify-start gap-2.5 text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                      >
+                        <Icon aria-hidden="true" />
+                        {t(label(k))}
+                        {k !== "pages" && (
+                          <span
+                            aria-hidden="true"
+                            className="ml-auto hidden text-xs text-muted-foreground tabular-nums md:inline"
+                          >
+                            {countOf(k)}
+                          </span>
+                        )}
+                      </Button>
+
+                      {k === "pages" && (
+                        <Button
+                          size="icon-sm"
+                          className="mr-1 shrink-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+                          variant="ghost"
+                          disabled={busy}
+                          aria-label={pagesExpanded ? t("Collapse pages") : t("Expand pages")}
+                          aria-expanded={pagesExpanded}
+                          aria-controls="cms-page-links"
+                          onClick={() => setPagesExpanded(!pagesExpanded)}
+                        >
+                          <ChevronDownIcon className={pagesExpanded ? undefined : "-rotate-90"} />
+                        </Button>
+                      )}
+                    </div>
+                    {k === "pages" && (
+                      <ul
+                        id="cms-page-links"
+                        hidden={!pagesExpanded}
+                        className="mt-1 ml-4 grid gap-1 border-l pl-2"
+                      >
+                        {Array.from(collections.pages.values(), ({ row }) => (
+                          <li key={row.id} className="min-w-0">
+                            <Button
+                              variant={entryId === row.id ? "secondary" : "ghost"}
+                              size="sm"
+                              disabled={busy}
+                              aria-current={entryId === row.id ? "page" : undefined}
+                              className="w-full justify-start"
+                              onClick={() => {
+                                if (entryId !== row.id)
+                                  guard(() => {
+                                    setDirty(false);
+                                    navigate("pages", row.id, locale);
+                                  });
+                              }}
+                            >
+                              <span className="truncate">{display(row).text}</span>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+          </nav>
+        </aside>
+        <section
+          data-collection-view={entry ? undefined : ""}
+          aria-label={t(label(kind))}
+          className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-background focus:outline-none data-collection-view:select-none md:mt-2 md:border-t md:border-l"
         >
-          Sign out ↗
-        </Button>
-      </aside>
-      <section className="cms-work">
-        <header>
-          <Button onClick={() => collection(kind)} disabled={busy}>
-            Collections
-          </Button>
-          <span>/</span>
-          <Button onClick={() => collection(kind)} disabled={busy}>
-            {label(kind)}
-          </Button>
-          {entry && (
-            <>
-              <span>/</span>
-              <strong>{display(entry)}</strong>
-            </>
-          )}
-        </header>
-        {error && (
-          <p className="cms-alert" role="alert">
-            {error}
-          </p>
-        )}
-        {entry ? (
-          <DocumentEditor
-            key={entry.id}
-            row={entry}
-            entries={rows}
-            clearError={() => setError("")}
-            site={catalog.site}
-            locale={locale}
-            busy={busy}
-            setBusy={setBusy}
-            dirty={dirty}
-            setDirty={setDirty}
-            report={report}
-            refresh={refresh}
-          />
-        ) : (
-          <section className="cms-body">
-            <div className="cms-heading">
-              <h1>{label(kind)}</h1>
-              <div className="cms-actions">
-                {models.length > 1 && (
-                  <ChoiceField
-                    label="Content model"
-                    choices={models}
-                    value={model || models[0]}
-                    onChange={setModel}
-                  />
-                )}
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1.5 border-b bg-background px-4 text-muted-foreground select-none">
+            {entry && (
+              <Breadcrumb aria-label={t("Breadcrumb")} className="min-w-0 overflow-hidden">
+                <BreadcrumbList className="flex-nowrap">
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      render={<button type="button" disabled={busy} />}
+                      onClick={() => openCollection(kind)}
+                    >
+                      {t(label(kind))}
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">{display(entry).text}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            )}
+            <Popover>
+              <PopoverTrigger
+                aria-label={t("Account settings")}
+                className="ml-auto"
+                render={<Button variant="ghost" size="icon" />}
+              >
+                <Avatar aria-hidden="true">
+                  <AvatarFallback>
+                    <UserRoundIcon />
+                  </AvatarFallback>
+                </Avatar>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                aria-label={t("Account settings")}
+                className="w-84 max-w-[calc(100vw-1rem)] p-3 [&_[data-slot=preference-label]]:text-[0.8125rem] [&_[data-slot=preference-label]]:font-normal"
+              >
+                <Preferences onChange={changeInterfaceLanguage} />
+                <Separator />
                 <Button
-                  className="primary"
-                  disabled={busy || !models.length}
+                  variant="destructive"
+                  size="sm"
+                  className="border-destructive/50"
+                  aria-label={t("Sign out")}
+                  title={t("Sign out")}
+                  disabled={busy}
                   onClick={() =>
-                    void run(async () => {
-                      const id = await post<string>({
-                        operation: "create",
-                        kind,
-                        model: model || models[0],
-                      });
-                      const next = await refresh();
-                      setEntry(next.entries.find((r) => r.id === id)!);
-                    })
+                    guard(
+                      () =>
+                        void run(async () => {
+                          await post({}, "/api/cms/auth/sign-out");
+                          setCatalog(null);
+                          setLogin(true);
+                          navigate(kind, null, locale, "content", true);
+                          setDirty(false);
+                        }),
+                    )
                   }
                 >
-                  + Create new
+                  <LogOutIcon aria-hidden="true" />
+                  {t("Sign out")}
                 </Button>
-              </div>
+              </PopoverContent>
+            </Popover>
+          </header>
+          {error && (
+            <div className="px-4 pt-4 md:px-8">
+              <StatePanel
+                role="alert"
+                title={t("Could not complete this action")}
+                description={error}
+              >
+                <Button size="sm" variant="ghost" onClick={() => setError("")}>
+                  {t("Dismiss")}
+                </Button>
+              </StatePanel>
             </div>
-            <div className="cms-tools">
-              <input
-                type="search"
-                aria-label="Search documents"
-                placeholder={"Search " + kind + "…"}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <ChoiceField
-                label="Display language"
-                choices={catalog.site.locales}
-                value={locale}
-                onChange={setLocale}
-              />
-            </div>
-            <div className="cms-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Model</th>
-                    {catalog.site.locales.map((l) => (
-                      <th key={l}>{l.toUpperCase()}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Button
-                          className="cms-link"
-                          onClick={() => {
-                            setEntry(row);
-                            setError("");
-                          }}
-                        >
-                          {display(row)}
-                        </Button>
-                      </td>
-                      <td>{label(row.model)}</td>
-                      {catalog.site.locales.map((l) => {
-                        const status = state(rows.find((r) => r.id === row.id && r.scope === l));
-                        return (
-                          <td key={l}>
-                            <span className="cms-state" data-state={status}>
-                              {status}
-                            </span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!filtered.length && (
-              <p>{search ? "No matching documents." : "No " + kind + " yet."}</p>
-            )}
-          </section>
-        )}
-      </section>
-    </main>
+          )}
+          {entry ? (
+            <DocumentEditor
+              view={view}
+              setView={(tab) => navigate(kind, entry.id, locale, tab)}
+              pageName={display(entry).pageName}
+              key={entry.id}
+              session={session}
+              previewPath={preview}
+              row={entry}
+              scopes={collection.get(entry.id)!.scopes}
+              site={site}
+              locale={locale}
+              busy={busy || login}
+              setBusy={setBusy}
+              setDirty={setDirty}
+              changeLocale={(next) =>
+                guard(() => {
+                  setDirty(false);
+                  navigate(kind, entry.id, next, view);
+                })
+              }
+              guard={guard}
+              report={report}
+              clearError={() => setError("")}
+              refresh={refresh}
+            />
+          ) : (
+            <CollectionTable
+              key={kind}
+              kind={kind}
+              locale={locale}
+              data={documents.map((row) => {
+                const title = display(row);
+                const scopes = collection.get(row.id)!.scopes;
+                const languages = site.locales.filter((code) => scopes.get(code)?.revision);
+                const publication = publicationSummary(scopes, languages);
+                const path = scopes.get(locale)?.path;
+                return {
+                  id: row.id,
+                  title: title.text,
+                  translated: title.translated,
+                  path:
+                    row.kind === "pages" && site.hostPages?.includes(row.model)
+                      ? t("App-managed")
+                      : path
+                        ? publicUrl(site, locale, path, "")
+                        : t("Not set"),
+                  model: label(row.model),
+                  languages: languages.map((code) => ({
+                    code,
+                    name: languageLabel(code, uiLanguage),
+                  })),
+                  publicationStatus: publication.label,
+                  publication: t(publication.label, {
+                    live: publication.live,
+                    total: publication.total,
+                  }),
+                };
+              })}
+              onOpen={(id) => {
+                navigate(kind, id, locale);
+              }}
+            >
+              {models.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button disabled={busy} />}>
+                    <PlusIcon />
+                    {t("Create New")}
+                    <ChevronDownIcon />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>{t("Content model")}</DropdownMenuLabel>
+                      {models.map((model) => (
+                        <DropdownMenuItem key={model} onClick={() => create(model)}>
+                          {label(model)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <Button disabled={busy || !models.length} onClick={() => create(models[0])}>
+                  {busy ? <Spinner /> : <PlusIcon />}
+                  {t("Create New")}
+                </Button>
+              )}
+            </CollectionTable>
+          )}
+        </section>
+        <DiscardDialog
+          open={leaving !== null}
+          onKeepEditing={() => setLeaving(null)}
+          onDiscard={() => {
+            const action = leaving;
+            setLeaving(null);
+            action?.();
+          }}
+        />
+      </main>
+    </>
   );
 }

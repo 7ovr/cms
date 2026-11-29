@@ -1,5 +1,3 @@
-import { publishedRoutes } from "../publication";
+import { editor as cms } from "../editor";
 
-export default async function sitemap() {
-  return (await publishedRoutes()).seo(process.env.CMS_ORIGIN).sitemap();
-}
+export default cms.sitemap;

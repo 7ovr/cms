@@ -1,8 +1,17 @@
 import type { PoolClient } from "pg";
-import { createRouteIndex } from "../routing.js";
-import { defineConfig, validateContent, type SiteConfig, type ImageValue } from "../schema.js";
-import { connect, transaction } from "./connection.js";
-export { migrate } from "./migrate.js";
+import { createRouteIndex, pathname } from "@/routing";
+import {
+  defineConfig,
+  validateContent,
+  validatePublishedFields,
+  type SiteConfig,
+  type Fields,
+  type ContentValues,
+  type ImageValue,
+} from "@/schema";
+import { assertRoutesReconciled, lockRoutes, reconcileRoutes } from "@/postgres/routes";
+import { connect, transaction } from "@/postgres/connection";
+export { migrate } from "@/postgres/migrate";
 
 type Kind = "pages" | "posts";
 type Content = Record<string, string | number | ImageValue>;
@@ -34,7 +43,15 @@ export class RevisionConflict extends Error {
   }
 }
 
-export function openStore(config: SiteConfig, url: string) {
+export function openStore<const C extends SiteConfig>(site: C, url: string) {
+  const config: SiteConfig = site;
+  const models = [
+    Object.keys(config.pages ?? {}),
+    Object.keys(config.posts ?? {}),
+    config.hostPages ?? [],
+  ];
+  const configuredModel =
+    "((e.kind='pages' AND e.model=ANY($2::text[]) AND e.host_page=(e.model=ANY($4::text[]))) OR (e.kind='posts' AND e.model=ANY($3::text[])))";
   defineConfig(config);
   const pool = connect(url);
   function scopeKey(scope: Scope) {
@@ -55,18 +72,24 @@ export function openStore(config: SiteConfig, url: string) {
       client: PoolClient,
       key: string[],
       fields: ReturnType<typeof fieldsFor>,
-      draft?: Draft,
+      draft: Draft | undefined,
+      hostPage: boolean,
     ) => Promise<T>,
   ) {
     const key = scopeKey(scope);
     return transaction(pool, async (client) => {
       const entry = (
-        await client.query<{ kind: Kind; model: string }>(
-          "SELECT kind, model FROM cms_entries WHERE id=$1 FOR UPDATE",
+        await client.query<{ kind: Kind; model: string; hostPage: boolean }>(
+          'SELECT kind, model, host_page AS "hostPage" FROM cms_entries WHERE id=$1 FOR UPDATE',
           [scope.entryId],
         )
       ).rows[0];
       if (!entry) throw new Error("Unknown entry");
+      if (
+        entry.hostPage !==
+        (entry.kind === "pages" && Boolean(config.hostPages?.includes(entry.model)))
+      )
+        throw new Error("Unknown entry for this page configuration");
       const draft = (
         await client.query<Draft>(
           "SELECT revision, content, path FROM cms_drafts WHERE entry_id=$1 AND scope=$2",
@@ -74,11 +97,69 @@ export function openStore(config: SiteConfig, url: string) {
         )
       ).rows[0];
       if ((draft?.revision ?? 0) !== expected) throw new RevisionConflict();
-      return operation(client, key, fieldsFor(entry.kind, entry.model), draft);
+      return operation(client, key, fieldsFor(entry.kind, entry.model), draft, entry.hostPage);
     });
   }
 
+  async function document(scope: Scope, published: boolean) {
+    const source = published ? "cms_history" : "cms_drafts";
+    const revision = published ? "AND h.revision=d.live_revision" : "";
+    const sharedRevision = published ? "AND s.revision=sd.live_revision" : "";
+    const { rows } = await pool.query<Snapshot & { kind: Kind; model: string }>(
+      `SELECT e.kind,e.model,coalesce(s.content,'{}'::jsonb) || h.content AS content,h.path
+       FROM cms_entries e JOIN cms_drafts d ON d.entry_id=e.id
+       JOIN ${source} h ON (h.entry_id,h.scope)=(d.entry_id,d.scope) ${revision}
+       LEFT JOIN cms_drafts sd ON sd.entry_id=d.entry_id AND sd.scope=''
+       LEFT JOIN ${source} s ON (s.entry_id,s.scope)=(sd.entry_id,sd.scope) ${sharedRevision}
+       WHERE d.entry_id=$1 AND d.scope=$5 AND ${configuredModel}`,
+      [scope.entryId, ...models, scopeKey(scope)[1]],
+    );
+    return rows[0] ?? null;
+  }
+  async function lookupRoutes(input: string, alternates: boolean) {
+    let path: string;
+    try {
+      path = pathname(input);
+    } catch {
+      return createRouteIndex(config, []);
+    }
+    const [, first, ...rest] = path.split("/");
+    const locale = config.locales.find((code) => code.toLowerCase() === first.toLowerCase());
+    const candidates = new Set([path]);
+    if (locale === config.defaultLocale && !config.prefixDefaultLocale)
+      candidates.add("/" + rest.join("/"));
+    if (path === "/" && config.prefixDefaultLocale) candidates.add("/" + config.defaultLocale);
+    const { rows } = await pool.query<{
+      entryId: string;
+      locale: string;
+      path: string;
+      previousPaths: string[];
+    }>(
+      `WITH candidates AS (
+        SELECT entry_id,scope,NULL::text AS previous FROM cms_drafts
+          WHERE public_path IS NOT NULL AND cms_path_key(public_path)=ANY(ARRAY(SELECT cms_path_key(candidate) FROM unnest($5::text[]) candidate))
+        UNION ALL SELECT entry_id,scope,source_path FROM cms_route_redirects WHERE cms_path_key(source_path)=ANY(ARRAY(SELECT cms_path_key(candidate) FROM unnest($5::text[]) candidate))
+      ) SELECT e.id AS "entryId",d.scope AS locale,h.path,coalesce(array_agg(DISTINCT c.previous ORDER BY c.previous) FILTER (WHERE c.scope=d.scope AND c.previous IS NOT NULL),'{}') AS "previousPaths"
+      FROM candidates c JOIN cms_drafts d ON d.entry_id=c.entry_id ${alternates ? "" : "AND d.scope=c.scope"} JOIN cms_entries e ON e.id=d.entry_id
+      JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
+      WHERE d.scope=ANY($1::text[]) AND ${configuredModel} AND NOT e.host_page
+      GROUP BY e.id,d.scope,h.path ORDER BY e.id,d.scope`,
+      [config.locales, ...models, Array.from(candidates)],
+    );
+    return createRouteIndex(config, rows);
+  }
+  async function matchPath(input: string) {
+    return (await lookupRoutes(input, false)).resolve(input);
+  }
+  async function redirect(input: string) {
+    const match = await matchPath(input);
+    return match.status === 307 || match.status === 308 ? match : null;
+  }
   return {
+    site,
+    matchPath,
+    routesForPath: (input: string) => lookupRoutes(input, true),
+    reconcileRoutes: (apply = false) => reconcileRoutes(pool, config, apply),
     async listEntries() {
       return (
         await pool.query<{
@@ -87,36 +168,47 @@ export function openStore(config: SiteConfig, url: string) {
           model: string;
           scope: string | null;
           title: string | null;
+          path: string | null;
           revision: number | null;
           liveRevision: number | null;
         }>(
-          `SELECT e.id,e.kind,e.model,d.scope,coalesce(nullif(d.content->>'title',''),d.path) AS title,
+          `SELECT e.id,e.kind,e.model,d.scope,d.path,coalesce(nullif(d.content->>'title',''),d.path) AS title,
         d.revision,d.live_revision AS "liveRevision" FROM cms_entries e LEFT JOIN cms_drafts d
-        ON e.id=d.entry_id AND (d.scope='' OR d.scope=ANY($1::text[])) ORDER BY e.kind,e.model,e.id,d.scope`,
-          [config.locales],
+        ON e.id=d.entry_id AND (d.scope='' OR d.scope=ANY($1::text[]))
+        WHERE ${configuredModel} ORDER BY e.kind,e.model,e.id,d.scope`,
+          [config.locales, ...models],
         )
       ).rows;
     },
     close: () => pool.end(),
-    async redirectForPath(path: string): Promise<string | null> {
-      const { rows } = await pool.query<{ entryId: string; locale: string; path: string }>(
-        `SELECT d.entry_id AS "entryId", d.scope AS locale, h.path
-         FROM cms_route_redirects r
-         JOIN cms_drafts d USING(entry_id,scope)
-         JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
-         WHERE r.source_path=$1 AND d.scope=ANY($2::text[])`,
-        [path, config.locales],
+    async publicationPaths(entryId: string): Promise<string[]> {
+      const result = await pool.query<{ path: string }>(
+        `WITH active AS (SELECT e.id FROM cms_entries e WHERE e.id=$1 AND ${configuredModel} AND NOT e.host_page)
+        SELECT d.public_path AS path FROM cms_drafts d JOIN active ON active.id=d.entry_id WHERE d.public_path IS NOT NULL AND d.scope=ANY($5::text[])
+        UNION SELECT r.source_path AS path FROM cms_route_redirects r JOIN active ON active.id=r.entry_id WHERE r.scope=ANY($5::text[])`,
+        [entryId, ...models, config.locales],
       );
-      if (!rows.length) return null;
-      const match = createRouteIndex(config, [{ ...rows[0], previousPaths: [path] }]).resolve(path);
-      return match.status === 308 ? match.location : null;
+      return result.rows.map(({ path }) => path);
     },
+    async redirectForPath(path: string): Promise<string | null> {
+      const match = await redirect(path);
+      return match?.location ?? null;
+    },
+    redirect,
     async readMedia(id: string): Promise<Media | null> {
       const result = await pool.query<Media>(
         "SELECT id,url,width,height,bytes FROM cms_media WHERE id=$1 AND url IS NOT NULL",
         [id],
       );
       return result.rows[0] ?? null;
+    },
+    async readMediaByIds(ids: readonly string[]): Promise<Media[]> {
+      if (!ids.length) return [];
+      const result = await pool.query<Media>(
+        "SELECT id,url,width,height,bytes FROM cms_media WHERE id=ANY($1::uuid[]) AND url IS NOT NULL",
+        [Array.from(new Set(ids))],
+      );
+      return result.rows;
     },
     async publishedRoutes(kind?: Kind) {
       const { rows } = await pool.query<{
@@ -129,15 +221,17 @@ export function openStore(config: SiteConfig, url: string) {
         ARRAY(SELECT source_path FROM cms_route_redirects r WHERE (r.entry_id,r.scope)=(d.entry_id,d.scope)) AS "previousPaths"
         FROM cms_drafts d JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
         JOIN cms_entries e ON e.id=d.entry_id
-        WHERE d.scope=ANY($1::text[]) AND ($2::text IS NULL OR e.kind=$2) ORDER BY d.public_path`,
-        [config.locales, kind ?? null],
+        WHERE d.scope=ANY($1::text[]) AND ${configuredModel} AND NOT e.host_page AND ($5::text IS NULL OR e.kind=$5) ORDER BY d.public_path`,
+        [config.locales, ...models, kind ?? null],
       );
       return createRouteIndex(config, rows);
     },
     async createEntry(kind: Kind, model: string): Promise<string> {
       fieldsFor(kind, model);
       const { rows } = await pool.query<{ id: string }>(
-        "INSERT INTO cms_entries(kind,model) VALUES ($1,$2) RETURNING id",
+        kind === "pages" && config.hostPages?.includes(model)
+          ? "INSERT INTO cms_entries(kind,model,host_page) VALUES ($1,$2,true) ON CONFLICT (model) WHERE host_page DO UPDATE SET model=excluded.model RETURNING id"
+          : "INSERT INTO cms_entries(kind,model) VALUES ($1,$2) RETURNING id",
         [kind, model],
       );
       return rows[0].id;
@@ -150,17 +244,13 @@ export function openStore(config: SiteConfig, url: string) {
       return rows[0] ?? null;
     },
     async readPreview(scope: Scope): Promise<Snapshot | null> {
-      const { rows } = await pool.query<Snapshot>(
-        `SELECT coalesce(shared.content,'{}'::jsonb) || draft.content AS content, draft.path
-         FROM cms_drafts draft LEFT JOIN cms_drafts shared
-           ON shared.entry_id=draft.entry_id AND shared.scope=''
-         WHERE draft.entry_id=$1 AND draft.scope=$2`,
-        scopeKey(scope),
-      );
-      return rows[0] ?? null;
+      const row = await document(scope, false);
+      return row ? { content: row.content, path: row.path } : null;
     },
     saveDraft(scope: Scope, expected: number, snapshot: Snapshot) {
-      return withLockedDraft(scope, expected, async (client, key, fields) => {
+      return withLockedDraft(scope, expected, async (client, key, fields, _draft, hostPage) => {
+        if (hostPage && snapshot.path !== null)
+          throw new Error("Invalid path for a host-rendered page");
         validateContent(
           fields,
           scope.locale === null ? "shared" : "localized",
@@ -180,7 +270,8 @@ export function openStore(config: SiteConfig, url: string) {
       });
     },
     publish(scope: Scope, expected: number) {
-      return withLockedDraft(scope, expected, async (client, key, fields, draft) => {
+      return withLockedDraft(scope, expected, async (client, key, fields, draft, hostPage) => {
+        await lockRoutes(client);
         if (!draft) throw new Error("Missing draft");
         validateContent(
           fields,
@@ -204,10 +295,13 @@ export function openStore(config: SiteConfig, url: string) {
           if (result.rowCount !== ids.length) throw new Error("Unknown or incomplete image upload");
         }
         if (scope.locale !== null) {
-          if (!draft.path) throw new Error("Missing publication path");
-          publicPath = createRouteIndex(config, [
-            { entryId: scope.entryId, locale: scope.locale, path: draft.path },
-          ]).paths[0];
+          if (!hostPage) {
+            await assertRoutesReconciled(client, config);
+            if (!draft.path) throw new Error("Missing publication path");
+            publicPath = createRouteIndex(config, [
+              { entryId: scope.entryId, locale: scope.locale, path: draft.path },
+            ]).paths[0];
+          }
           const shared = await client.query<{ content: Content }>(
             "SELECT h.content FROM cms_drafts d JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision) WHERE d.entry_id=$1 AND d.scope=''",
             [scope.entryId],
@@ -233,20 +327,58 @@ export function openStore(config: SiteConfig, url: string) {
           [...key, revision, publicPath],
         );
         if (publicPath !== null)
-          await client.query("DELETE FROM cms_route_redirects WHERE source_path=$1", [publicPath]);
+          await client.query(
+            "DELETE FROM cms_route_redirects WHERE cms_path_key(source_path)=cms_path_key($1)",
+            [publicPath],
+          );
         return revision;
       });
     },
-    async readPublished(scope: Scope): Promise<Snapshot | null> {
-      const { rows } = await pool.query<Snapshot>(
-        `SELECT coalesce(s.content,'{}'::jsonb) || h.content AS content,h.path
-        FROM cms_drafts d JOIN cms_history h ON (h.entry_id,h.scope,h.revision)=(d.entry_id,d.scope,d.live_revision)
-        LEFT JOIN cms_drafts sd ON sd.entry_id=d.entry_id AND sd.scope=''
-        LEFT JOIN cms_history s ON (s.entry_id,s.scope,s.revision)=(sd.entry_id,sd.scope,sd.live_revision)
-        WHERE d.entry_id=$1 AND d.scope=$2`,
-        scopeKey(scope),
+    async readPreviewDocument(scope: Scope) {
+      return document(scope, false);
+    },
+    async readPublishedDocument(scope: Scope) {
+      return document(scope, true);
+    },
+    async readPublished(scope: Scope, model?: string): Promise<Snapshot | null> {
+      const row = await document(scope, true);
+      return row && (!model || row.kind + "." + row.model === model)
+        ? { content: row.content, path: row.path }
+        : null;
+    },
+    async readHostPage<
+      M extends NonNullable<C["hostPages"]>[number] & keyof NonNullable<C["pages"]> & string,
+    >(
+      name: M,
+      locale: string,
+    ): Promise<ContentValues<Extract<NonNullable<C["pages"]>[M], Fields>> | null> {
+      const fields = fieldsFor("pages", name);
+      const { rows } = await pool.query<{ id: string }>(
+        "SELECT id FROM cms_entries WHERE host_page AND model=$1",
+        [name],
       );
-      return rows[0] ?? null;
+      if (!rows[0]) return null;
+      const row = await document({ entryId: rows[0].id, locale }, true);
+      if (row) validatePublishedFields(fields, row.content);
+      return (row?.content as ContentValues<Extract<NonNullable<C["pages"]>[M], Fields>>) ?? null;
+    },
+    unpublish(scope: Scope, expected: number) {
+      if (!scope.locale) throw new Error("Choose a translation to unpublish");
+      return withLockedDraft(scope, expected, async (client, key) => {
+        await lockRoutes(client);
+        await client.query(
+          `INSERT INTO cms_route_redirects(source_path,entry_id,scope)
+          SELECT public_path,entry_id,scope FROM cms_drafts WHERE entry_id=$1 AND scope=$2 AND public_path IS NOT NULL
+          ON CONFLICT(source_path) DO UPDATE SET entry_id=excluded.entry_id,scope=excluded.scope`,
+          key,
+        );
+        const result = await client.query(
+          "UPDATE cms_drafts SET revision=revision+1,live_revision=NULL,public_path=NULL WHERE entry_id=$1 AND scope=$2 AND live_revision IS NOT NULL",
+          key,
+        );
+        if (!result.rowCount) throw new Error("Translation is not published");
+        return expected + 1;
+      });
     },
     async history(scope: Scope): Promise<Publication[]> {
       return (

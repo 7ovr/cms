@@ -1,10 +1,13 @@
+import type { Scope } from "@/postgres/index";
+
 export interface EditorOptions {
   databaseUrl: string;
   origin: string;
   passwordHash: string;
   secret: string;
-  blobToken: string;
-  onPublished?: () => void | Promise<void>;
+  blobToken?: string;
+  localMediaDirectory?: string;
+  onPublished?: (scope: Scope) => void | Promise<void>;
 }
 
 export class EditorAccessError extends Error {

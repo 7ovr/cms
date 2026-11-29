@@ -1,12 +1,12 @@
-import { openStore, type Scope, type Snapshot } from "../postgres/index.js";
-import { connect } from "../postgres/connection.js";
-import type { SiteConfig } from "../schema.js";
-import { createEditorAuth } from "./auth.js";
-import type { EditorOptions } from "./options.js";
-import { uploadImage } from "./media.js";
-import { createAdminHandler } from "./handler.js";
+import { openStore, type Scope, type Snapshot } from "@/postgres/index";
+import { connect } from "@/postgres/connection";
+import type { SiteConfig } from "@/schema";
+import { createEditorAuth } from "@/editor/auth";
+import type { EditorOptions } from "@/editor/options";
+import { mediaStorage, uploadImage } from "@/editor/media";
+import { createAdminHandler } from "@/editor/handler";
 
-export { EditorAccessError, type EditorOptions } from "./options.js";
+export { EditorAccessError, type EditorOptions } from "@/editor/options";
 import { hashPassword } from "better-auth/crypto";
 export async function hashEditorPassword(password: string): Promise<string> {
   if (!password || password.length > 1024)
@@ -15,17 +15,24 @@ export async function hashEditorPassword(password: string): Promise<string> {
 }
 
 export function openEditor(config: SiteConfig, options: EditorOptions) {
-  if (!options.blobToken) throw new Error("Configure the site's Blob read-write token");
+  let storage: ReturnType<typeof mediaStorage> | undefined;
+  function media() {
+    return (storage ??= mediaStorage(options));
+  }
   const store = openStore(config, options.databaseUrl);
   const pool = connect(options.databaseUrl);
   const auth = createEditorAuth(options, pool);
   return {
+    readLocalMedia: (id: string) =>
+      options.localMediaDirectory
+        ? media().get(id)
+        : Promise.resolve(new Response(null, { status: 404 })),
     authHandler: auth.handler,
     adminHandler: createAdminHandler(
       config,
       store,
       auth.authorize,
-      (request) => uploadImage(pool, options.blobToken, request),
+      (request) => uploadImage(pool, media(), request),
       options.onPublished,
     ),
     async listEntries(request: Request) {
@@ -43,6 +50,10 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
       await auth.authorize(request, "GET");
       return store.readPreview(scope);
     },
+    async readPreviewDocument(request: Request, scope: Scope) {
+      await auth.authorize(request, "GET");
+      return store.readPreviewDocument(scope);
+    },
     async history(request: Request, scope: Scope) {
       await auth.authorize(request, "GET");
       return store.history(scope);
@@ -59,13 +70,17 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
       await auth.authorize(request, "POST");
       return store.publish(scope, expected);
     },
+    async unpublish(request: Request, scope: Scope, expected: number) {
+      await auth.authorize(request, "POST");
+      return store.unpublish(scope, expected);
+    },
     async restoreDraft(request: Request, scope: Scope, expected: number, revision: number) {
       await auth.authorize(request, "POST");
       return store.restoreDraft(scope, expected, revision);
     },
     async uploadImage(request: Request) {
       await auth.authorize(request, "POST");
-      return uploadImage(pool, options.blobToken, request);
+      return uploadImage(pool, media(), request);
     },
   };
 }

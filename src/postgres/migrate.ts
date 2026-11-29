@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { connect, transaction } from "./connection.js";
+import { connect, transaction } from "@/postgres/connection";
 
-const migrations = ["001-content.sql", "002-editor.sql", "003-route-redirects.sql"];
+const baseline = "001-initial.sql";
 
 export async function migrate(url: string): Promise<void> {
   const pool = connect(url);
@@ -12,13 +13,17 @@ export async function migrate(url: string): Promise<void> {
       const { rows } = await client.query<{ name: string }>(
         "SELECT name FROM cms_migrations ORDER BY name",
       );
-      if (rows.some((row, i) => row.name !== migrations[i]))
-        throw new Error("Unsupported CMS migration history");
-      for (const name of migrations.slice(rows.length)) {
-        const sql = await readFile(new URL("../../migrations/" + name, import.meta.url), "utf8");
-        await client.query(sql);
-        await client.query("INSERT INTO cms_migrations VALUES ($1)", [name]);
-      }
+      const sql = (
+        await readFile(new URL("../../migrations/" + baseline, import.meta.url), "utf8")
+      ).replaceAll("\r\n", "\n");
+      const fingerprint = baseline + ":" + createHash("sha256").update(sql).digest("hex");
+      if (rows.length === 1 && rows[0].name === fingerprint) return;
+      if (rows.length)
+        throw new Error(
+          "The development schema has changed. Reset the development database and reseed it.",
+        );
+      await client.query(sql);
+      await client.query("INSERT INTO cms_migrations(name) VALUES ($1)", [fingerprint]);
     });
   } finally {
     await pool.end();

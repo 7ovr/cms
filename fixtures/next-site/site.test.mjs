@@ -65,6 +65,9 @@ test("publishes a Polish draft and refreshes the public page independently of En
     ...process.env,
     DATABASE_URL: database.href,
     CMS_ORIGIN: origin,
+    SITE_URL: origin,
+    CMS_LOCAL_MEDIA_DIRECTORY: ".cms-media",
+    BLOB_READ_WRITE_TOKEN: "",
     CMS_ADMIN_PASSWORD_HASH: await hashEditorPassword(password),
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
     NEXT_TELEMETRY_DISABLED: "1",
@@ -90,7 +93,9 @@ test("publishes a Polish draft and refreshes the public page independently of En
     async function heading(path, locale, title) {
       const response = await fetch(origin + path);
       assert.equal(response.status, 200);
-      assert.ok((await response.text()).includes('<h1 lang="' + locale + '">' + title + "</h1>"));
+      const html = await response.text();
+      assert.ok(html.includes('<html lang="' + locale + '">'));
+      assert.ok(html.includes("<h1>" + title + "</h1>"));
     }
     function post(path, body, cookie = "") {
       return fetch(origin + path, {
@@ -99,6 +104,7 @@ test("publishes a Polish draft and refreshes the public page independently of En
         body: JSON.stringify(body),
       });
     }
+    assert.equal((await fetch(origin + "/cms-preview?locale=pl&entryId=" + entryId)).status, 404);
     await heading("/", "pl", "Witamy");
     await heading("/en", "en", "Welcome");
     const scope = { entryId, locale: "pl" };
@@ -145,7 +151,7 @@ test("publishes a Polish draft and refreshes the public page independently of En
         revision: 2,
         snapshot: {
           path: "/news",
-          content: { title: "News", seoTitle: "Latest news", description: "Updates in English" },
+          content: { title: "News", seoTitle: "Latest news", seoDescription: "Updates in English" },
         },
       },
       cookie,
@@ -174,6 +180,19 @@ test("publishes a Polish draft and refreshes the public page independently of En
       new URL(moved.headers.get("location"), origin).href,
       origin + "/en/news?ref=archive",
     );
+    for (const [path, target] of [
+      ["/EN/NEWS", "/en/news"],
+      ["/EN/ARTICLE", "/en/news"],
+      ["/PL", "/"],
+    ]) {
+      const result = await fetch(origin + path + "?source=campaign", { redirect: "manual" });
+      assert.equal(result.status, 308);
+      assert.equal(
+        new URL(result.headers.get("location"), origin).href,
+        origin + target + "?source=campaign",
+      );
+    }
+    assert.equal((await fetch(origin + "/%FF")).status, 404);
     const listing = await markup("/blog");
     assert.ok(listing.includes('href="/en/news"'));
     assert.ok(!listing.includes('href="/en/article"'));

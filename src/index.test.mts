@@ -1,4 +1,5 @@
-import { defineConfig, createRouteIndex, type ContentValues } from "@7ovr/cms";
+import { defineConfig, createRouteIndex, read, type ContentValues } from "@7ovr/cms";
+import { openStore } from "@7ovr/cms/postgres";
 import { openEditor } from "@7ovr/cms/editor";
 
 const site = defineConfig({
@@ -21,3 +22,16 @@ export type RejectsTextPriority = AssertFalse<
 >;
 export { minimal, openEditor };
 createRouteIndex(site, []);
+
+export async function checkModelRead(url: string) {
+  const store = openStore(site, url);
+  const result = await read("/article", {
+    store,
+    origin: "https://example.com",
+    model: "posts.article",
+  });
+  if (result.status !== 200) return;
+  const title: string = result.content.title;
+  const priority: number | undefined = result.content.priority;
+  return { title, priority };
+}

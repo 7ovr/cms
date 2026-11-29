@@ -63,3 +63,11 @@ test("checks final URLs across content types, locale prefixes and host routes", 
   assert.throws(() => createRouteIndex(config, [home, { ...home, entryId: "post" }]));
   assert.throws(() => createRouteIndex(config, [home, { ...home, path: "/another" }]));
 });
+
+test("malformed visitor paths return a miss and invalid published paths fail validation", () => {
+  const routes = createRouteIndex(config, [home]);
+  for (const path of ["/%ff", "/one%2ftwo", "/%00", "//", "relative", "/%2e%2e"]) {
+    assert.deepEqual(routes.resolve(path), { status: 404 });
+    assert.throws(() => createRouteIndex(config, [{ ...home, path }]));
+  }
+});

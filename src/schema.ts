@@ -1,5 +1,9 @@
 export interface Field {
   readonly type: "text" | "number" | "image";
+  readonly label?: string;
+  readonly help?: string;
+  readonly multiline?: boolean;
+  readonly section?: string;
   readonly localized?: boolean;
   readonly required?: boolean;
 }
@@ -12,6 +16,7 @@ export interface SiteConfig {
   readonly prefixDefaultLocale?: boolean;
   readonly reservedPaths?: readonly string[];
   readonly pages?: Readonly<Record<string, Fields>>;
+  readonly hostPages?: readonly string[];
   readonly posts?: Readonly<Record<string, Fields>>;
 }
 
@@ -21,11 +26,7 @@ export interface ImageValue {
   decorative?: boolean;
 }
 
-type FieldValue<F extends Field> = F["type"] extends "number"
-  ? number
-  : F["type"] extends "image"
-    ? ImageValue
-    : string;
+type FieldValue<F extends Field> = { number: number; image: ImageValue; text: string }[F["type"]];
 export type ContentValues<F extends Fields> = {
   [K in keyof F as F[K]["required"] extends true ? K : never]: FieldValue<F[K]>;
 } & {
@@ -56,6 +57,12 @@ export function defineConfig<const C extends SiteConfig>(config: C): C {
   if (!seen.has(config.defaultLocale)) throw new Error("Default locale must be configured");
   if (config.prefixDefaultLocale !== undefined && typeof config.prefixDefaultLocale !== "boolean")
     throw new TypeError("prefixDefaultLocale must be boolean");
+  if (
+    config.hostPages &&
+    (!Array.isArray(config.hostPages) ||
+      config.hostPages.some((name) => !Object.hasOwn(config.pages ?? {}, name)))
+  )
+    throw new Error("Unknown host page");
   for (const group of [config.pages, config.posts]) {
     if (group === undefined) continue;
     if (!isRecord(group)) throw new TypeError("Expected content definitions");
@@ -68,7 +75,23 @@ export function defineConfig<const C extends SiteConfig>(config: C): C {
           !["text", "number", "image"].includes(field.type as string)
         )
           throw new TypeError("Invalid field: " + name);
-        for (const option of ["localized", "required"]) {
+        if (
+          field.section !== undefined &&
+          (typeof field.section !== "string" ||
+            !field.section.trim() ||
+            field.section.trim() !== field.section)
+        )
+          throw new TypeError("Invalid section on " + name);
+        for (const option of ["label", "help"]) {
+          if (
+            field[option] !== undefined &&
+            (typeof field[option] !== "string" || !field[option].trim())
+          )
+            throw new TypeError("Invalid " + option + " on " + name);
+        }
+        if (field.multiline && field.type !== "text")
+          throw new TypeError("Invalid multiline on " + name);
+        for (const option of ["localized", "required", "multiline"]) {
           if (field[option] !== undefined && typeof field[option] !== "boolean")
             throw new TypeError("Invalid " + option + " on " + name);
         }
@@ -84,11 +107,27 @@ export function validateContent(
   values: unknown,
   mode: "draft" | "publish",
 ): void {
+  validateFields(fields, scope, values, mode);
+}
+
+export function validatePublishedFields(fields: Fields, values: unknown): void {
+  validateFields(fields, "combined", values, "publish");
+}
+
+function validateFields(
+  fields: Fields,
+  scope: "shared" | "localized" | "combined",
+  values: unknown,
+  mode: "draft" | "publish",
+): void {
   if (!isRecord(values)) throw new TypeError("Expected content object");
   for (const [key, value] of Object.entries(values)) {
-    if (!Object.hasOwn(fields, key)) throw new Error("Unknown field: " + key);
+    if (!Object.hasOwn(fields, key)) {
+      if (scope === "combined") continue;
+      throw new Error("Unknown field: " + key);
+    }
     const field = fields[key];
-    if (Boolean(field.localized) !== (scope === "localized"))
+    if (scope !== "combined" && Boolean(field.localized) !== (scope === "localized"))
       throw new Error("Wrong scope: " + key);
     if (field.type === "image") {
       if (
@@ -106,7 +145,11 @@ export function validateContent(
   }
   if (mode === "publish") {
     for (const [key, field] of Object.entries(fields)) {
-      if (!field.required || Boolean(field.localized) !== (scope === "localized")) continue;
+      if (
+        !field.required ||
+        (scope !== "combined" && Boolean(field.localized) !== (scope === "localized"))
+      )
+        continue;
       const value = values[key];
       if (!Object.hasOwn(values, key) || (typeof value === "string" && !value.trim()))
         throw new Error("Missing required field: " + key);

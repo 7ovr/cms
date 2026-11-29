@@ -1,365 +1,1152 @@
-"use client";
-import { Tabs } from "@base-ui/react/tabs";
-import { Button } from "@base-ui/react/button";
-import { ChoiceField } from "./choice-field.js";
-import { useEffect, useState } from "react";
-import { api, post, endpoint, label, type Row } from "./client.js";
-import type { Draft, Publication, Snapshot } from "../postgres/index.js";
-import type { SiteConfig, ImageValue } from "../schema.js";
+﻿"use client";
+import { useAdminLanguage } from "@/admin/i18n";
+import { StatePanel } from "@/admin/state-panel";
+import { useEffect, useMemo, useState } from "react";
+import { changedFields, mergeDraft, setValue, type Difference } from "@/admin/merge-draft";
+import { cn } from "cn";
+import {
+  EyeIcon,
+  HistoryIcon,
+  LinkIcon,
+  EllipsisIcon,
+  PencilLineIcon,
+  SaveIcon,
+  SearchIcon,
+  SendIcon,
+} from "lucide-react";
+import { Button } from "@/admin/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/admin/ui/alert-dialog";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/admin/ui/card";
+import { FieldSections } from "@/admin/field-sections";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/admin/ui/input-group";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+} from "@/admin/ui/dropdown-menu";
+import { Spinner } from "@/admin/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/admin/ui/tabs";
+import { ContentField, FieldShell, fieldId, type FieldValue } from "@/admin/content-field";
+import { LanguageSelect } from "@/admin/language-select";
+import { PublicationHistory } from "@/admin/publication-history";
+import { PreviewPanel } from "@/admin/preview-panel";
+import { previewSource } from "@/admin/preview";
+import { SeoSection } from "@/admin/seo-section";
+import { StatusBadge } from "@/admin/status-badge";
+import { Badge } from "@/admin/ui/badge";
+import {
+  api,
+  endpoint,
+  label,
+  languageName,
+  message,
+  post,
+  RequestError,
+  sharedScope,
+  state,
+  type Row,
+} from "@/admin/client";
+import { publicUrl, seoFields, type SeoFieldName } from "@/admin/seo";
+import type { Draft, Publication, Snapshot } from "@/postgres/index";
+import type { Fields, SiteConfig } from "@/schema";
 
-interface Props {
+export type DocumentView = "content" | "seo" | "preview" | "history";
+
+export interface DocumentEditorProps {
+  view: DocumentView;
+  setView: (view: DocumentView) => void;
+  pageName: string | undefined;
+  session: number;
   row: Row;
   site: SiteConfig;
+  scopes: ReadonlyMap<string, Row>;
   locale: string;
+  previewPath: string | null;
   busy: boolean;
   setBusy: (value: boolean) => void;
-  dirty: boolean;
   setDirty: (value: boolean) => void;
+  changeLocale: (locale: string) => void;
+  guard: (action: () => void) => void;
   report: (error: unknown) => void;
   clearError: () => void;
-  entries: Row[];
   refresh: () => Promise<unknown>;
 }
 
-function ImagePreview({ image }: { image: ImageValue }) {
-  const [source, setSource] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    setSource("");
-    setError("");
-    api<{ url: string }>(endpoint + "?view=media&id=" + encodeURIComponent(image.id))
-      .then((media) => {
-        if (active) setSource(media.url);
-      })
-      .catch(() => {
-        if (active) setError("Image unavailable.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [image.id]);
-  return source ? (
-    <img className="cms-thumbnail" src={source} alt={image.decorative ? "" : image.alt} />
-  ) : (
-    <span>{error || "Loading image…"}</span>
-  );
+interface ScopeEditorProps extends DocumentEditorProps {
+  fields: Fields;
+  sections: Record<ScopeKey, string | null>;
+  selectSection: (scope: ScopeKey, section: string) => void;
 }
 
-export function DocumentEditor(props: Props) {
-  const [locale, setLocale] = useState(props.locale);
-  const fields = props.site[props.row.kind]?.[props.row.model];
-  if (!fields) return <p role="alert">This model is missing from the site configuration.</p>;
+type ScopeKey = "local" | "shared";
+type Drafts = Record<ScopeKey, Draft | null>;
+type Pending =
+  | "save"
+  | "publish"
+  | "publish-shared"
+  | "restore"
+  | "upload"
+  | "refresh"
+  | "unpublish"
+  | null;
+type TabMark = "error" | "dirty" | null;
+
+const emptyDraft: Draft = { revision: 0, path: null, content: {} };
+
+function normalized(draft: Draft): Draft {
+  const content = Object.fromEntries(
+    Object.entries(draft.content).filter(([, value]) => value !== "" && value !== null),
+  );
+  return { revision: draft.revision, path: draft.path || null, content };
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value : "";
+}
+
+function missingFields(fields: Fields, names: string[], content: Draft["content"]) {
+  return names.filter((name) => {
+    if (!fields[name].required) return false;
+    const value = content[name];
+    return value === undefined || (typeof value === "string" && !value.trim());
+  });
+}
+
+function fieldErrorFor(error: unknown): [string, string] | null {
+  if (!(error instanceof RequestError)) return null;
+  const required = /^Missing required field: (.+)$/.exec(error.message);
+  if (required) return [required[1], "Required to publish."];
+  const alt = /^Missing image alt text: (.+)$/.exec(error.message);
+  if (alt) return [alt[1], "Add alt text or mark the image as decorative."];
+  if (error.message === "Missing publication path") return ["path", "Add a path to publish."];
+  if (/URL is already published|Reserved|Path collides|Public path collision/.test(error.message))
+    return ["path", error.message];
+  return null;
+}
+
+function TabMarker({ mark }: { mark: TabMark }) {
+  const { t } = useAdminLanguage();
+  if (!mark) return null;
   return (
-    <section className="cms-body">
-      <div className="cms-heading">
-        <h1>
-          {props.entries.find((r) => r.id === props.row.id && r.scope === (locale || ""))?.title ||
-            label(props.row.model)}
-        </h1>
-        <ChoiceField
-          label="Editing"
-          visibleLabel
-          disabled={props.busy}
-          value={locale}
-          choices={
-            Object.values(fields).some((field) => !field.localized)
-              ? [...props.site.locales, ""]
-              : props.site.locales
-          }
-          onChange={(next) => {
-            if (props.dirty && !window.confirm("Discard unsaved changes?")) return;
-            props.setDirty(false);
-            setLocale(next);
-          }}
-        />
-      </div>
-      <ScopeEditor key={locale} {...props} locale={locale} />
-    </section>
+    <>
+      <span className="sr-only">
+        {", " + (mark === "error" ? t("Needs attention") : t("Unsaved changes"))}
+      </span>
+      <span
+        aria-hidden="true"
+        data-mark={mark}
+        className={cn(
+          "size-1.5",
+          mark === "error" ? "rotate-45 bg-destructive" : "rounded-full bg-warning",
+        )}
+      />
+    </>
   );
 }
 
-function ScopeEditor({
-  row,
-  site,
-  locale,
-  busy,
-  setBusy,
-  dirty,
-  setDirty,
-  report,
-  clearError,
-  refresh,
-}: Props) {
-  const scope = { entryId: row.id, locale: locale || null };
-  const query = new URLSearchParams({ entryId: row.id, locale }).toString();
-  const fields = site[row.kind]![row.model];
-  const [draft, setDraft] = useState<Draft | null>(null),
-    [notice, setNotice] = useState(""),
-    [view, setView] = useState("Content"),
-    [history, setHistory] = useState<Publication[]>([]),
-    [preview, setPreview] = useState<Snapshot | null>(null);
-  const [reload, setReload] = useState(0);
+export function DocumentEditor(props: DocumentEditorProps) {
+  const { t } = useAdminLanguage();
+  const [sections, setSections] = useState<Record<ScopeKey, string | null>>({
+    local: null,
+    shared: null,
+  });
+  const fields = props.site[props.row.kind]?.[props.row.model];
+  if (!fields)
+    return (
+      <div className="p-6">
+        <StatePanel
+          role="alert"
+          title={t("This model is missing from the site configuration.")}
+        ></StatePanel>
+      </div>
+    );
+  return (
+    <ScopeEditor
+      key={props.locale}
+      {...props}
+      fields={fields}
+      sections={sections}
+      selectSection={(scope, section) =>
+        setSections((current) => ({ ...current, [scope]: section }))
+      }
+    />
+  );
+}
+
+function ScopeEditor(props: ScopeEditorProps) {
+  const { t, uiLanguage } = useAdminLanguage();
+  const { row, site, fields, locale, view, setView } = props;
+  const language = languageName(locale, uiLanguage);
+  const names = Object.keys(fields);
+  const hostPage = row.kind === "pages" && site.hostPages?.includes(row.model);
+  const seo = seoFields(fields);
+  const localNames = names.filter(
+    (name) => fields[name].localized && !seo.includes(name as SeoFieldName),
+  );
+  const sharedNames = names.filter((name) => !fields[name].localized);
+  const hasShared = sharedNames.length > 0;
+  const tabOf = (name: string): DocumentView =>
+    seo.includes(name as SeoFieldName) || (name === "path" && view === "seo") ? "seo" : "content";
+  const scopeFor = (key: ScopeKey) => ({
+    entryId: row.id,
+    locale: key === "local" ? locale : null,
+  });
+  const queryFor = (key: ScopeKey) =>
+    new URLSearchParams({ entryId: row.id, locale: key === "local" ? locale : "" }).toString();
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [baseline, setBaseline] = useState<Drafts>({ local: null, shared: null });
+  const [draftAttempt, setDraftAttempt] = useState(0);
+  const [draftError, setDraftError] = useState("");
+  const [historyScope, setHistoryScope] = useState<ScopeKey>("local");
+  const [refreshPending, setRefreshPending] = useState<ScopeKey[]>([]);
+  const [differences, setDifferences] = useState<(Difference & { scope: ScopeKey })[]>([]);
+  const [saved, setSaved] = useState(0);
+  const [tabError, setTabError] = useState("");
+  const [tabAttempt, setTabAttempt] = useState(0);
+  const [history, setHistory] = useState<Publication[] | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null | undefined>(undefined);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pathDialogOpen, setPathDialogOpen] = useState(false);
+  const [pendingPath, setPendingPath] = useState("");
+  const [publishScope, setPublishScope] = useState<ScopeKey | null>(null);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [pending, setPending] = useState<Pending>(null);
+  const [uploading, setUploading] = useState("");
+
   useEffect(() => {
     let active = true;
-    api<Draft | null>(endpoint + "?view=draft&" + query)
-      .then((value) => {
-        if (active) setDraft(value ?? { revision: 0, path: null, content: {} });
+    setDraftError("");
+    Promise.all([
+      api<Draft | null>(endpoint + "?view=draft&" + queryFor("local")),
+      hasShared
+        ? api<Draft | null>(endpoint + "?view=draft&" + queryFor("shared"))
+        : Promise.resolve(null),
+    ])
+      .then(([local, shared]) => {
+        if (!active) return;
+        const loaded = {
+          local: normalized(local ?? emptyDraft),
+          shared: hasShared ? normalized(shared ?? emptyDraft) : null,
+        };
+        if (
+          drafts &&
+          (loaded.local.revision !== baseline.local?.revision ||
+            loaded.shared?.revision !== baseline.shared?.revision)
+        )
+          setConflict(true);
+        if (!drafts) {
+          setDrafts(loaded);
+          setBaseline(loaded);
+        }
       })
-      .catch((e) => {
-        if (active) report(e);
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof RequestError && error.status === 401) props.report(error);
+        else setDraftError(message(error));
       });
     return () => {
       active = false;
     };
-  }, [query, reload]);
-  async function run(action: () => Promise<void>) {
-    clearError();
-    setBusy(true);
+  }, [props.session, draftAttempt]);
+
+  useEffect(() => {
+    if (view !== "history") return;
+    let active = true;
+    setTabError("");
+    setHistory(null);
+    api<Publication[]>(endpoint + "?view=history&" + queryFor(historyScope))
+      .then((items) => active && setHistory(items))
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof RequestError && error.status === 401) props.report(error);
+        else setTabError(message(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [view, saved, historyScope, props.session, tabAttempt]);
+
+  useEffect(() => {
+    if (view !== "preview" || props.previewPath) return;
+    let active = true;
+    setTabError("");
+    setSnapshot(undefined);
+    api<Snapshot | null>(endpoint + "?view=preview&" + queryFor("local"))
+      .then((value) => active && setSnapshot(value))
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof RequestError && error.status === 401) props.report(error);
+        else setTabError(message(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [view, saved, historyScope, props.session, tabAttempt]);
+
+  useEffect(() => {
+    if (!focusTarget || view !== tabOf(focusTarget)) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(fieldId(focusTarget))?.focus();
+      setFocusTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusTarget, view, drafts !== null]);
+
+  const localChanges = useMemo(
+    () => changedFields(drafts?.local, baseline.local),
+    [drafts?.local, baseline.local],
+  );
+  const sharedChanges = useMemo(
+    () => changedFields(drafts?.shared, baseline.shared),
+    [drafts?.shared, baseline.shared],
+  );
+  const localDirty = localChanges.length > 0;
+  const sharedDirty = sharedChanges.length > 0;
+  const dirty = localDirty || sharedDirty;
+  useEffect(() => props.setDirty(dirty), [dirty]);
+  useEffect(() => () => props.setDirty(false), []);
+
+  const rowFor = (scope: string) => props.scopes.get(scope);
+  const localState = state(rowFor(locale));
+  const sharedState = state(rowFor(sharedScope));
+  const canPublish =
+    Boolean(drafts) &&
+    ((hostPage && localState === "Not started") ||
+      localDirty ||
+      localState === "Draft" ||
+      localState === "Changed");
+  const canPublishShared =
+    hasShared &&
+    Boolean(drafts) &&
+    (sharedDirty || sharedState === "Draft" || sharedState === "Changed");
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (
+          !pathDialogOpen &&
+          !publishScope &&
+          dirty &&
+          !props.busy &&
+          !conflict &&
+          !differences.length
+        )
+          save();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  function focusField(name: string) {
+    if (name !== "path" && fields[name] && tabOf(name) === "content")
+      props.selectSection(
+        fields[name].localized ? "local" : "shared",
+        fields[name].section ?? t("General"),
+      );
+    if (name === "path" && view === "seo") {
+      setPendingPath(drafts?.local?.path ?? "");
+      setPathDialogOpen(true);
+    }
+    if (view !== tabOf(name)) setView(tabOf(name));
+    setFocusTarget(name);
+  }
+
+  function markFor(tab: DocumentView): TabMark {
+    if (Object.keys(errors).some((name) => tabOf(name) === tab)) return "error";
+    const changes = tab === "content" ? [...localChanges, ...sharedChanges] : localChanges;
+    return changes.some((name) => tabOf(name) === tab) ? "dirty" : null;
+  }
+
+  function edit(key: ScopeKey, name: string, value: FieldValue) {
+    setDrafts((current) => {
+      const draft = current?.[key];
+      if (!current || !draft) return current;
+      const content = { ...draft.content };
+      if (value === undefined || value === "") delete content[name];
+      else content[name] = value;
+      return { ...current, [key]: { ...draft, content } };
+    });
+    setErrors(({ [name]: _cleared, ...rest }) => rest);
+    setNotice("");
+  }
+
+  function editPath(value: string) {
+    setDrafts((current) =>
+      current?.local ? { ...current, local: { ...current.local, path: value || null } } : current,
+    );
+    setErrors(({ path: _cleared, ...rest }) => rest);
+    setNotice("");
+  }
+
+  async function run(kind: Pending, action: () => Promise<void>) {
+    props.clearError();
+    props.setBusy(true);
+    setPending(kind);
     setNotice("");
     try {
       await action();
-    } catch (e) {
-      report(e);
+    } catch (error) {
+      const fieldError = fieldErrorFor(error);
+      if (fieldError) {
+        setErrors((current) => ({ ...current, [fieldError[0]]: fieldError[1] }));
+        setNotice(t("Fix the highlighted fields."));
+        focusField(fieldError[0]);
+      } else if (error instanceof RequestError && error.status === 409) setConflict(true);
+      else props.report(error);
     } finally {
-      setBusy(false);
+      setPending(null);
+      props.setBusy(false);
     }
   }
-  function update(name: string, value: string | number | ImageValue | undefined) {
-    setDraft((current) => {
-      if (!current) return current;
-      const content = { ...current.content };
-      if (value === undefined) delete content[name];
-      else content[name] = value;
-      return { ...current, content };
+
+  async function persist(current: Drafts, pendingEmptyLocal = false) {
+    let next = current;
+    for (const key of ["shared", "local"] as const) {
+      const draft = next[key];
+      if (!draft) continue;
+      const firstHostPublication =
+        pendingEmptyLocal && hostPage && key === "local" && !draft.revision;
+      const changed = key === "local" ? localDirty : sharedDirty;
+      if (!firstHostPublication && (!changed || draft === baseline[key])) continue;
+      const revision = await post<number>({
+        operation: "save",
+        scope: scopeFor(key),
+        revision: draft.revision,
+        snapshot: { content: draft.content, path: key === "local" ? draft.path : null },
+      });
+      const stored = { ...draft, revision };
+      next = { ...next, [key]: stored };
+      setBaseline((value) => ({ ...value, [key]: stored }));
+      setDrafts((value) =>
+        value?.[key] ? { ...value, [key]: { ...value[key]!, revision } } : value,
+      );
+    }
+    return next;
+  }
+
+  function validate(key: ScopeKey) {
+    const draft = drafts?.[key];
+    if (!draft) return false;
+    const found: Record<string, string> = {};
+    for (const name of missingFields(
+      fields,
+      key === "local" ? names.filter((n) => fields[n].localized) : sharedNames,
+      draft.content,
+    ))
+      found[name] = t("Required to publish.");
+    if (!hostPage && key === "local" && !draft.path) found.path = t("Add a path to publish.");
+    const invalid = Object.keys(found);
+    if (!invalid.length) return true;
+    setErrors(found);
+    setNotice(t("Fill in the highlighted fields to publish."));
+    focusField(invalid.find((name) => tabOf(name) === view) ?? invalid[0]);
+    return false;
+  }
+
+  function save() {
+    if (!drafts || conflict || differences.length) return;
+    void run("save", async () => {
+      await persist(drafts);
+      setSaved((value) => value + 1);
+      setNotice(t("Draft saved"));
+      await props.refresh();
     });
-    setDirty(true);
-    setNotice("");
   }
-  function reset() {
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
-    setDirty(false);
-    clearError();
-    setDraft(null);
-    setReload((n) => n + 1);
-    setNotice("");
+
+  function publish() {
+    if (!drafts || !validate("local")) return;
+    void run("publish", async () => {
+      const next = await persist(drafts, true);
+      const result = await post<number | { revision: number; refreshPending: true }>({
+        operation: "publish",
+        scope: scopeFor("local"),
+        revision: next.local!.revision,
+      });
+      const revision = published(result, "local");
+      setBaseline((value) => ({ ...value, local: { ...value.local!, revision } }));
+      setDrafts((value) =>
+        value?.local ? { ...value, local: { ...value.local, revision } } : value,
+      );
+      setSaved((value) => value + 1);
+      setNotice(t("Published in {{language}}", { language }));
+      await props.refresh();
+    });
   }
-  async function show(next: string) {
-    if (next === "Versions")
-      setHistory(await api<Publication[]>(endpoint + "?view=history&" + query));
-    if (next === "Preview")
-      setPreview(await api<Snapshot | null>(endpoint + "?view=preview&" + query));
-    setView(next);
+
+  function publishShared() {
+    if (!drafts?.shared || !validate("shared")) return;
+    void run("publish-shared", async () => {
+      const next = await persist({ local: baseline.local, shared: drafts.shared });
+      const result = await post<number | { revision: number; refreshPending: true }>({
+        operation: "publish",
+        scope: scopeFor("shared"),
+        revision: next.shared!.revision,
+      });
+      const revision = published(result, "shared");
+      setBaseline((value) => ({ ...value, shared: { ...value.shared!, revision } }));
+      setDrafts((value) =>
+        value?.shared ? { ...value, shared: { ...value.shared, revision } } : value,
+      );
+      setSaved((value) => value + 1);
+      setNotice(t("Shared fields published to every language"));
+      await props.refresh();
+    });
   }
-  return (
-    <Tabs.Root
-      value={view}
-      onValueChange={(next) => {
-        if (typeof next === "string") void run(() => show(next));
-      }}
+
+  function upload(key: ScopeKey, name: string, file: File) {
+    if (props.busy) return;
+    const replacing = drafts?.[key]?.content[name];
+    setUploading(name);
+    void run("upload", async () => {
+      try {
+        const result = await api<{ id: string }>(endpoint + "?operation=upload", {
+          method: "POST",
+          body: file,
+        });
+        setDrafts((current) => {
+          const draft = current?.[key];
+          if (!current || !draft) return current;
+          const image = draft.content[name];
+          if (
+            typeof replacing === "object" &&
+            (typeof image !== "object" || image.id !== replacing.id)
+          )
+            return current;
+          return {
+            ...current,
+            [key]: setValue(draft, name, {
+              ...(typeof image === "object" ? image : { alt: "" }),
+              id: result.id,
+            }),
+          };
+        });
+        setErrors(({ [name]: _cleared, ...rest }) => rest);
+      } finally {
+        setUploading("");
+      }
+    });
+  }
+
+  function discard() {
+    props.guard(() => {
+      setDrafts(baseline);
+      setErrors({});
+      setNotice(t("Changes discarded"));
+    });
+  }
+
+  function published(result: number | { revision: number; refreshPending: true }, key: ScopeKey) {
+    setRefreshPending((current) => [
+      ...current.filter((item) => item !== key),
+      ...(typeof result === "number" ? [] : [key]),
+    ]);
+    return typeof result === "number" ? result : result.revision;
+  }
+  function reconcile(keep: boolean) {
+    if (!drafts) return;
+    const action = () =>
+      void run("refresh", async () => {
+        const latest = { ...baseline },
+          merged = { ...drafts };
+        const overlaps: (Difference & { scope: ScopeKey })[] = [];
+        for (const scope of ["local", "shared"] as const) {
+          if (!drafts[scope] || !baseline[scope]) continue;
+          const remote = normalized(
+            (await api<Draft | null>(endpoint + "?view=draft&" + queryFor(scope))) ?? emptyDraft,
+          );
+          latest[scope] = remote;
+          const result = mergeDraft(baseline[scope]!, drafts[scope]!, remote);
+          merged[scope] = keep ? result.merged : remote;
+          if (keep) overlaps.push(...result.differences.map((d) => ({ ...d, scope })));
+        }
+        setBaseline(latest);
+        setDrafts(merged);
+        setDifferences(overlaps);
+        setConflict(false);
+        setErrors({});
+        setNotice(keep ? t("Latest draft loaded. Review your edits.") : t("Latest draft loaded."));
+        await props.refresh();
+      });
+    if (keep) action();
+    else props.guard(action);
+  }
+  function resolveDifference(d: Difference & { scope: ScopeKey }, value: unknown) {
+    setDrafts(
+      (current) =>
+        current && { ...current, [d.scope]: setValue(current[d.scope]!, d.field, value) },
+    );
+    setDifferences((current) => current.filter((item) => item !== d));
+  }
+  function unpublish() {
+    if (
+      !drafts?.local ||
+      !window.confirm(
+        t("Unpublish the {{language}} translation? Its draft and history will be kept.", {
+          language,
+        }),
+      )
+    )
+      return;
+    void run("unpublish", async () => {
+      const result = await post<number | { revision: number; refreshPending: true }>({
+        operation: "unpublish",
+        scope: scopeFor("local"),
+        revision: drafts.local!.revision,
+      });
+      const revision = published(result, "local");
+      setBaseline((current) => ({ ...current, local: { ...current.local!, revision } }));
+      setDrafts((current) => current && { ...current, local: { ...current.local!, revision } });
+      setSaved((value) => value + 1);
+      setNotice(t("Unpublished in {{language}}", { language }));
+      await props.refresh();
+    });
+  }
+
+  function restore(item: Publication) {
+    props.guard(
+      () =>
+        void run("restore", async () => {
+          const revision = await post<number>({
+            operation: "restore",
+            scope: scopeFor(historyScope),
+            revision: drafts![historyScope]!.revision,
+            publication: item.revision,
+          });
+          const restored = normalized({ ...item, revision });
+          setDrafts((value) => (value ? { ...value, [historyScope]: restored } : value));
+          setBaseline((value) => ({ ...value, [historyScope]: restored }));
+          setSaved((value) => value + 1);
+          setView("content");
+          setNotice(t("Restored version {{revision}} to draft", { revision: item.revision }));
+          await props.refresh();
+        }),
+    );
+  }
+
+  const loading = !drafts;
+  const local = drafts?.local ?? {
+    ...emptyDraft,
+    revision: rowFor(locale)?.revision ?? 0,
+    path: rowFor(locale)?.path ?? null,
+  };
+  const title =
+    props.pageName ||
+    text(local?.content.title) ||
+    text(drafts?.shared?.content.title) ||
+    rowFor(locale)?.title ||
+    t("Untitled {{model}}", { model: label(row.model).toLowerCase() });
+  const prefixed = site.prefixDefaultLocale || locale !== site.defaultLocale;
+  const origin = typeof window === "undefined" ? "https://example.com" : window.location.origin;
+  const statusText = loading
+    ? t("Loading document")
+    : pending === "save"
+      ? t("Saving…")
+      : pending === "publish" || pending === "publish-shared"
+        ? t("Publishing…")
+        : notice ||
+          (dirty
+            ? t("Unsaved changes")
+            : local?.revision
+              ? t("All changes saved")
+              : t("Not saved yet"));
+  const statusTone =
+    Object.keys(errors).length > 0 ? "bg-destructive" : dirty ? "bg-warning" : "bg-success";
+  const blocked = loading || conflict || differences.length > 0;
+  const editLocked = loading || (props.busy && pending !== "upload") || differences.length > 0;
+  const saveStatus = (
+    <Badge
+      role="status"
+      data-loading={loading || undefined}
+      variant="secondary"
+      className="cms-save-status gap-1.5 font-normal"
     >
-      <Tabs.List activateOnFocus={false} className="cms-tabs" aria-label="Document views">
-        {["Content", "Preview", "Versions"].map((tab) => (
-          <Tabs.Tab key={tab} value={tab} disabled={busy || !draft || (dirty && tab !== "Content")}>
-            {tab}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      <p role="status" className="cms-notice">
-        {notice}
-      </p>
-      {!draft ? (
-        <Button disabled={busy} onClick={reset}>
-          Reload draft
-        </Button>
+      {loading || pending ? (
+        <Spinner />
       ) : (
-        <>
-          <Tabs.Panel value="Versions">
-            <h2>Publication history</h2>
-            {!history.length && <p>No published versions.</p>}
-            {history.map((item) => (
-              <div className="cms-version" key={item.revision}>
-                <strong>Version {item.revision}</strong>
-                <time>{new Date(item.publishedAt).toLocaleString()}</time>
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      const revision = await post<number>({
-                        operation: "restore",
-                        scope,
-                        revision: draft.revision,
-                        publication: item.revision,
-                      });
-                      setDraft({ ...item, revision });
-                      setView("Content");
-                      setNotice("Restored to draft.");
-                      await refresh();
-                    })
-                  }
-                >
-                  Restore to draft
-                </Button>
-              </div>
-            ))}
-          </Tabs.Panel>
-          <Tabs.Panel value="Preview">
-            <h2>Draft preview</h2>
-            {preview ? (
-              <dl>
-                {Object.entries(preview.content).map(([key, value]) => (
-                  <div key={key}>
-                    <dt>{label(key)}</dt>
-                    <dd>
-                      {typeof value === "object" ? <ImagePreview image={value} /> : String(value)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <p>Save a draft to preview it.</p>
-            )}
-          </Tabs.Panel>
-          <Tabs.Panel value="Content">
-            <div className="cms-docbar">
-              <span>{dirty ? "Unsaved changes" : "Revision " + draft.revision}</span>
-              <div className="cms-actions">
-                <Button disabled={busy} onClick={reset}>
-                  Reload
-                </Button>
-                <Button
-                  disabled={busy || !dirty}
-                  onClick={() =>
-                    void run(async () => {
-                      const revision = await post<number>({
-                        operation: "save",
-                        scope,
-                        revision: draft.revision,
-                        snapshot: { content: draft.content, path: draft.path },
-                      });
-                      setDraft({ ...draft, revision });
-                      setDirty(false);
-                      setNotice("Draft saved.");
-                      await refresh();
-                    })
-                  }
-                >
-                  Save draft
-                </Button>
-                <Button
-                  className="primary"
-                  disabled={busy || dirty || !draft.revision}
-                  onClick={() =>
-                    void run(async () => {
-                      const revision = await post<number>({
-                        operation: "publish",
-                        scope,
-                        revision: draft.revision,
-                      });
-                      setDraft({ ...draft, revision });
-                      setNotice("Published.");
-                      await refresh();
-                    })
-                  }
-                >
-                  Publish
-                </Button>
-              </div>
-            </div>
-            <fieldset disabled={busy}>
-              {locale && (
-                <label>
-                  Path
-                  <input
-                    value={draft.path ?? ""}
-                    placeholder="/"
-                    onChange={(e) => {
-                      setDraft({ ...draft, path: e.target.value || null });
-                      setDirty(true);
-                    }}
-                  />
-                </label>
-              )}
-              {Object.entries(fields)
-                .filter(([, field]) => Boolean(field.localized) === Boolean(locale))
-                .map(([name, field]) => {
-                  const value = draft.content[name];
-                  if (field.type === "image") {
-                    const image = typeof value === "object" ? value : null;
-                    return (
-                      <div className="cms-image" key={name}>
-                        <label>
-                          {label(name)}
-                          <input
-                            type="file"
-                            accept="image/png,image/webp,image/jpeg"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file)
-                                void run(async () => {
-                                  const result = await api<{ id: string }>(
-                                    endpoint + "?operation=upload",
-                                    { method: "POST", body: file },
-                                  );
-                                  update(name, { id: result.id, alt: image?.alt ?? "" });
-                                });
-                            }}
-                          />
-                        </label>
-                        {image && (
-                          <>
-                            <ImagePreview image={image} />
-                            <label>
-                              Alt text
-                              <input
-                                value={image.alt}
-                                onChange={(e) => update(name, { ...image, alt: e.target.value })}
-                              />
-                            </label>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={image.decorative ?? false}
-                                onChange={(e) =>
-                                  update(name, { ...image, decorative: e.target.checked })
-                                }
-                              />{" "}
-                              Decorative image
-                            </label>
-                            <Button onClick={() => update(name, undefined)}>Remove image</Button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  }
-                  return (
-                    <label key={name}>
-                      {label(name)}
-                      {field.required ? " *" : ""}
-                      {field.type === "number" ? (
-                        <input
-                          type="number"
-                          step="any"
-                          value={typeof value === "number" ? value : ""}
-                          onChange={(e) =>
-                            update(name, e.target.value === "" ? undefined : e.target.valueAsNumber)
-                          }
-                        />
-                      ) : (
-                        <textarea
-                          aria-label={label(name)}
-                          rows={/body|summary|description/i.test(name) ? 4 : 1}
-                          value={typeof value === "string" ? value : ""}
-                          onChange={(e) => update(name, e.target.value)}
-                        />
-                      )}
-                    </label>
-                  );
-                })}
-            </fieldset>
-          </Tabs.Panel>
-        </>
+        <span aria-hidden="true" className={cn("size-1.5 rounded-full", statusTone)} />
       )}
-    </Tabs.Root>
+      {statusText}
+    </Badge>
+  );
+  const tabFailure = tabError && (
+    <StatePanel role="alert" title={t("Could not load this view")} description={t(tabError)}>
+      <Button size="sm" onClick={() => setTabAttempt((value) => value + 1)}>
+        {t("Retry")}
+      </Button>
+    </StatePanel>
+  );
+  if (draftError)
+    return (
+      <StatePanel role="alert" title={t("Could not load this draft")} description={t(draftError)}>
+        <Button
+          onClick={() => {
+            setDraftError("");
+            setDraftAttempt((value) => value + 1);
+          }}
+        >
+          {t("Retry")}
+        </Button>
+      </StatePanel>
+    );
+
+  const renderPath = (value: string, change: (value: string) => void) => (
+    <FieldShell
+      name="path"
+      title={t("Path")}
+      required
+      error={value === (local.path ?? "") ? errors.path : undefined}
+      description={<span className="break-all">{publicUrl(site, locale, value, origin)}</span>}
+    >
+      <InputGroup>
+        <InputGroupAddon>
+          <LinkIcon aria-hidden="true" />
+          {prefixed && <span className="font-mono text-xs">/{locale}</span>}
+        </InputGroupAddon>
+        <InputGroupInput
+          id={fieldId("path")}
+          aria-describedby={fieldId("path") + "-help"}
+          aria-required
+          aria-invalid={errors.path ? true : undefined}
+          disabled={editLocked}
+          value={value}
+          placeholder="/"
+          onChange={(event) => change(event.target.value)}
+        />
+      </InputGroup>
+    </FieldShell>
+  );
+  const sharedFields = hasShared && (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{t("Shared fields")}</h2>
+        </CardTitle>
+        <CardDescription>
+          {t("One value for every language. Publishing them updates all live translations.")}
+        </CardDescription>
+        <CardAction className="col-span-full col-start-1 row-start-auto flex flex-wrap items-center justify-self-start gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:justify-self-end">
+          <StatusBadge status={sharedState} />
+          <Button
+            size="sm"
+            disabled={props.busy || blocked || !canPublishShared}
+            onClick={() => validate("shared") && setPublishScope("shared")}
+          >
+            {pending === "publish-shared" ? <Spinner /> : <SendIcon />}
+            {t("Publish shared fields")}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <fieldset disabled={editLocked} className="contents">
+          <FieldSections
+            fields={fields}
+            names={sharedNames}
+            changes={sharedChanges}
+            errors={errors}
+            scope="shared"
+            selected={props.sections.shared}
+            onSelect={(section) => props.selectSection("shared", section)}
+          >
+            {(name) => (
+              <ContentField
+                key={name}
+                name={name}
+                field={fields[name]}
+                loading={loading}
+                value={drafts?.shared?.content[name] as FieldValue}
+                error={errors[name]}
+                uploading={uploading === name}
+                onUpload={(file) => upload("shared", name, file)}
+                onChange={(value) => edit("shared", name, value)}
+              />
+            )}
+          </FieldSections>
+        </fieldset>
+      </CardContent>
+    </Card>
+  );
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(next) => setView(next as DocumentView)}
+      className="gap-0 xl:min-h-0 xl:flex-1"
+    >
+      <div className="sticky top-12 z-20 shrink-0 bg-background">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <LanguageSelect
+              locales={site.locales}
+              value={locale}
+              disabled={props.busy}
+              onChange={props.changeLocale}
+            />
+            <h1 className="min-w-0 wrap-anywhere text-document-title">{title}</h1>
+          </div>
+          <StatusBadge status={localState} />
+        </header>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-2">
+          <div className="min-w-0 max-w-full overflow-x-auto overflow-y-hidden">
+            <TabsList activateOnFocus={false} aria-label={t("Document views")} className="gap-0.5">
+              <TabsTrigger value="content" className="flex-none px-2 sm:px-3">
+                <PencilLineIcon aria-hidden="true" />
+                {t("Content")}
+                <TabMarker mark={markFor("content")} />
+              </TabsTrigger>
+              {seo.length > 0 && (
+                <TabsTrigger value="seo" className="flex-none px-2 sm:px-3">
+                  <SearchIcon aria-hidden="true" />
+                  SEO
+                  <TabMarker mark={markFor("seo")} />
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="preview" className="flex-none px-2 sm:px-3">
+                <EyeIcon aria-hidden="true" />
+                {t("Preview")}
+              </TabsTrigger>
+              <TabsTrigger value="history" className="flex-none px-2 sm:px-3">
+                <HistoryIcon aria-hidden="true" />
+                {t("History")}
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(view === "preview" || view === "history") && saveStatus}
+            {(dirty || Boolean(rowFor(locale)?.liveRevision)) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      aria-label={t("More document actions")}
+                      disabled={props.busy}
+                    />
+                  }
+                >
+                  <EllipsisIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuGroup>
+                    {dirty && (
+                      <DropdownMenuItem variant="destructive" disabled={blocked} onClick={discard}>
+                        {t("Discard changes")}
+                      </DropdownMenuItem>
+                    )}
+                    {Boolean(rowFor(locale)?.liveRevision) && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={blocked}
+                        onClick={unpublish}
+                      >
+                        {t("Unpublish {{language}}", { language })}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
+            <Button variant="secondary" disabled={props.busy || blocked || !dirty} onClick={save}>
+              {pending === "save" ? <Spinner /> : <SaveIcon />}
+              {t("Save")}
+            </Button>
+            <Button
+              disabled={props.busy || blocked || !canPublish}
+              onClick={() => validate("local") && setPublishScope("local")}
+            >
+              {pending === "publish" ? <Spinner /> : <SendIcon />}
+              {t("Publish")}
+            </Button>
+          </div>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-4 xl:min-h-0 xl:flex-1">
+        {conflict && (
+          <StatePanel
+            role="alert"
+            title={t("Another editor changed this draft.")}
+            description={t("Review the latest draft and reapply your edits, or discard them.")}
+          >
+            <div className="col-span-full flex flex-wrap gap-2">
+              <Button size="sm" disabled={props.busy} onClick={() => reconcile(true)}>
+                {t("Keep my changes")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={props.busy}
+                variant="secondary"
+                onClick={() => reconcile(false)}
+              >
+                {t("Reload draft")}
+              </Button>
+            </div>
+          </StatePanel>
+        )}
+        {differences.map((d) => (
+          <StatePanel
+            key={JSON.stringify([d.scope, d.field])}
+            role="alert"
+            title={t("Resolve {{scope}} {{field}}", {
+              scope: d.scope === "shared" ? t("Shared fields") : language,
+              field: d.field ? (fields[d.field]?.label ?? label(d.field)) : t("Path"),
+            })}
+            description={t("Both editors changed this value.")}
+          >
+            <div className="col-span-full grid gap-2">
+              {(
+                [
+                  ["Keep mine", d.mine],
+                  ["Use latest", d.latest],
+                ] as const
+              ).map(([action, value]) => (
+                <div key={action} className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={action === "Keep mine" ? "default" : "secondary"}
+                    onClick={() => resolveDifference(d, value)}
+                  >
+                    {t(action)}
+                  </Button>
+                  <span className="break-all">
+                    {typeof value === "string" ? value : (JSON.stringify(value) ?? t("(empty)"))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </StatePanel>
+        ))}
+        {refreshPending.map((key) => (
+          <StatePanel
+            key={key}
+            role="alert"
+            title={t("Publication updated. Site refresh pending.")}
+            description={t("The public site may still show its previous version.")}
+          >
+            <Button
+              disabled={props.busy}
+              onClick={() =>
+                void run("refresh", async () => {
+                  await post({ operation: "refresh", scope: scopeFor(key) });
+                  setRefreshPending((current) => current.filter((item) => item !== key));
+                  setNotice(t("Site refreshed"));
+                })
+              }
+            >
+              {t("Retry {{scope}} refresh", {
+                scope: key === "shared" ? t("Shared fields") : language,
+              })}
+            </Button>
+          </StatePanel>
+        ))}
+        <TabsContent value="content" className="mt-0 xl:min-h-0">
+          <div className="grid items-stretch lg:grid-cols-[minmax(0,1fr)_17rem] xl:h-full xl:grid-rows-[minmax(0,1fr)]">
+            <div className="flex min-h-0 min-w-0 flex-col px-4 py-6 md:px-8 xl:p-0">
+              <FieldSections
+                disabled={editLocked}
+                loading={loading}
+                footer={sharedFields}
+                empty={<StatePanel title={t("No translated content fields")} />}
+                fields={fields}
+                names={localNames}
+                changes={localChanges}
+                errors={errors}
+                scope="local"
+                status={saveStatus}
+                selected={props.sections.local}
+                onSelect={(section) => props.selectSection("local", section)}
+              >
+                {(name) => (
+                  <ContentField
+                    key={name}
+                    name={name}
+                    field={fields[name]}
+                    loading={loading}
+                    value={local.content[name] as FieldValue}
+                    error={errors[name]}
+                    uploading={uploading === name}
+                    onUpload={(file) => upload("local", name, file)}
+                    onChange={(value) => edit("local", name, value)}
+                  />
+                )}
+              </FieldSections>
+            </div>
+            <aside
+              aria-label={t("Publication details")}
+              className="flex min-w-0 flex-col border-t lg:border-t-0 lg:border-l"
+            >
+              <h2 className="border-b p-3 font-semibold">{t("Publication details")}</h2>
+              <dl className="mb-3 divide-y border-b text-sm">
+                <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+                  <dt className="text-xs text-muted-foreground">{t("Model")}</dt>
+                  <dd className="min-w-0 text-right font-mono wrap-anywhere">{label(row.model)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+                  <dt className="text-xs text-muted-foreground">{t("Revision")}</dt>
+                  <dd className="tabular-nums">{local.revision}</dd>
+                </div>
+              </dl>
+              {!hostPage && <div className="px-3">{renderPath(local.path ?? "", editPath)}</div>}
+            </aside>
+          </div>
+        </TabsContent>
+        {seo.length > 0 && (
+          <TabsContent value="seo" className="min-w-0 xl:min-h-0 xl:overflow-y-auto">
+            <SeoSection
+              status={saveStatus}
+              loading={loading}
+              fields={fields}
+              names={seo}
+              errors={errors}
+              disabled={editLocked}
+              site={site}
+              origin={origin}
+              locale={locale}
+              path={local.path}
+              title={text(local.content.title) || text(drafts?.shared?.content.title)}
+              seoTitle={text(local.content.seoTitle)}
+              seoDescription={text(local.content.seoDescription)}
+              onChange={(name, value) => edit("local", name, value)}
+              onEditPath={hostPage ? undefined : () => focusField("path")}
+            />
+          </TabsContent>
+        )}
+        <TabsContent value="preview" className="min-w-0 xl:min-h-0 xl:overflow-y-auto">
+          <PreviewPanel
+            loading={loading}
+            failure={props.previewPath ? null : tabFailure}
+            language={language}
+            publicUrl={
+              hostPage
+                ? label(row.model)
+                : publicUrl(site, locale, baseline.local?.path ?? null, origin)
+            }
+            source={props.previewPath ? previewSource(props.previewPath, row.id, locale) : null}
+            snapshot={snapshot}
+            version={saved}
+            hasDraft={Boolean(baseline.local?.revision)}
+            dirty={dirty}
+            busy={props.busy}
+            saving={pending === "save"}
+            onSave={save}
+          />
+        </TabsContent>
+        <TabsContent value="history" className="min-w-0 xl:min-h-0 xl:overflow-hidden">
+          <PublicationHistory
+            key={historyScope}
+            versions={history}
+            draft={drafts?.[historyScope] ?? null}
+            fields={fields}
+            liveRevision={rowFor(historyScope === "local" ? locale : sharedScope)?.liveRevision}
+            disabled={props.busy || blocked}
+            failure={tabFailure}
+            scope={historyScope === "local" ? language : t("Shared fields")}
+            scopePicker={
+              hasShared && (
+                <div className="flex flex-wrap gap-2">
+                  {(["local", "shared"] as const).map((key) => (
+                    <Button
+                      key={key}
+                      variant={historyScope === key ? "default" : "ghost"}
+                      aria-pressed={historyScope === key}
+                      onClick={() => {
+                        if (key !== historyScope) {
+                          setHistory(null);
+                          setHistoryScope(key);
+                        }
+                      }}
+                    >
+                      {key === "local" ? language : t("Shared fields")}
+                    </Button>
+                  ))}
+                </div>
+              )
+            }
+            onRestore={restore}
+          />
+        </TabsContent>
+      </div>
+      <AlertDialog open={pathDialogOpen} onOpenChange={setPathDialogOpen}>
+        <AlertDialogContent
+          role="dialog"
+          initialFocus={() => document.getElementById(fieldId("path"))}
+          finalFocus={() => document.getElementById("cms-edit-page-url")}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Edit URL")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Set the path for the {{language}} draft.", { language })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!pendingPath.trim() || editLocked) return;
+              editPath(pendingPath);
+              setPathDialogOpen(false);
+            }}
+          >
+            {renderPath(pendingPath, setPendingPath)}
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button">{t("Cancel")}</AlertDialogCancel>
+              <AlertDialogAction type="submit" disabled={editLocked || !pendingPath.trim()}>
+                {t("Apply")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={publishScope !== null}
+        onOpenChange={(open) => {
+          if (!open) setPublishScope(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Publish {{title}}?", { title })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {publishScope === "shared"
+                ? t("The shared fields will go live across all published translations.")
+                : t("The {{language}} draft will go live on your site.", { language })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={props.busy || blocked}
+              onClick={() => {
+                setPublishScope(null);
+                if (publishScope === "shared") publishShared();
+                if (publishScope === "local") publish();
+              }}
+            >
+              {t("Publish")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Tabs>
   );
 }

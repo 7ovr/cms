@@ -22,3 +22,12 @@ test("validates shared and translated snapshots independently", () => {
     assert.throws(() => validateContent(fields, "localized", values, "publish"));
   assert.throws(() => validateContent(fields, "shared", { priority: NaN }, "draft"));
 });
+test("field sections require a nonempty trimmed label", () => {
+  const sectionConfig = (section) => ({
+    ...config,
+    pages: { home: { title: { type: "text", section } } },
+  });
+  assert.equal(defineConfig(sectionConfig("Hero")).pages.home.title.section, "Hero");
+  for (const section of [null, 0, "", " ", " Hero", "Hero "])
+    assert.throws(() => defineConfig(sectionConfig(section)), /Invalid section on title/);
+});

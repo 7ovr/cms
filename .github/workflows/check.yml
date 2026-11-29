@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - run: npm install --global pnpm@12.5.1
+      - run: npm install --global pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
@@ -33,10 +33,14 @@ jobs:
           npm pack --pack-destination "$consumer"
           tsc="$PWD/node_modules/typescript/bin/tsc"
           cp src/index.test.mts "$consumer/check.mts"
+          cp src/next.test.mts "$consumer/check-next.mts"
           cd "$consumer"
           npm init -y
           npm install --ignore-scripts --no-audit --no-fund ./*.tgz
-          node "$tsc" --strict --module nodenext --noEmit check.mts
+          test -f node_modules/@7ovr/cms/docs/routing/next-integration.md
+          test -f node_modules/@7ovr/cms/docs/publishing/host-rendered-pages.md
+          ./node_modules/.bin/cms-credentials > /dev/null
+          node "$tsc" --strict --module nodenext --noEmit check.mts check-next.mts
           node --input-type=module -e 'await import("@7ovr/cms"); await import("@7ovr/cms/editor")'
           DATABASE_URL=postgresql://postgres:cms_test@localhost:5432/postgres ./node_modules/.bin/cms-migrate
       - name: Publish a translation in a production Next.js app

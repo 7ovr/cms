@@ -5,9 +5,9 @@ import { setSessionCookie } from "better-auth/cookies";
 import { verifyPassword } from "better-auth/crypto";
 import { z } from "zod";
 import type { Pool } from "pg";
-import { transaction } from "../postgres/connection.js";
+import { transaction } from "@/postgres/connection";
 
-import { EditorAccessError, type EditorOptions } from "./options.js";
+import { EditorAccessError, type EditorOptions } from "@/editor/options";
 
 const basePath = "/api/cms/auth";
 

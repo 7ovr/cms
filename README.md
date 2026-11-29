@@ -2,9 +2,53 @@
 
 A headless CMS for Next.js websites.
 
-[Release Specifications](spec/README.md) · [Behavioral Rules](docs/README.md)
+[Release Specifications](spec/README.md) / [Behavioral Rules](docs/README.md)
 
 ## Content and Routing
+
+Run `pnpm exec cms-credentials` to generate a shared editor password and the two server environment values. Set `DATABASE_URL` and `SITE_URL`, then run `pnpm exec cms-migrate`. A text-only site can start editing immediately after the admin and API routes are mounted.
+
+For Next.js App Router sites, define the fields in `src/lib/cms.ts`.
+
+```ts
+import { createCms } from "@7ovr/cms/next";
+
+export const cms = createCms({
+  locales: ["en", "pl"],
+  defaultLocale: "en",
+  pages: { homepage: { title: { type: "text", localized: true, required: true } } },
+});
+```
+
+Map `@lib/cms` to `["./src/lib/cms.ts"]` in the site's `tsconfig.json` under `compilerOptions.paths`. Render the published translation in `app/[[...cmsPath]]/page.tsx`.
+
+```tsx
+import { cms } from "@lib/cms";
+
+export const generateStaticParams = cms.staticParams;
+
+export default async function Page({ params }: PageProps<"/[[...cmsPath]]">) {
+  const { content } = await cms.read(params, "pages", "homepage");
+  return <h1>{content.title}</h1>;
+}
+```
+
+Choosing `pages` narrows autocomplete to the site's page models. Choosing `homepage` gives `content.title` the type `string`. Publish each translation in the editor to make its URL available. See the setup and metadata example in [Next.js Integration](docs/routing/next-integration.md).
+
+Server components can read published pages and posts by public pathname:
+
+```ts
+import { read } from "@7ovr/cms";
+
+const result = await read("/pl", { store, origin: "https://example.com", model: "pages.homepage" });
+if (result.status === 200) {
+  const { content, locale, alternates } = result;
+}
+```
+
+Handle 404 and redirect results in your host framework. [Read Published Content by Path](docs/publishing/read-by-path.md)
+
+Group fields in the editor with an optional section label, for example `title: { type: "text", localized: true, section: "Hero" }`. Section labels belong to the site configuration. You can reorganize the editor without migrating stored content. [Field Sections](docs/admin/field-sections.md)
 
 `defineConfig` accepts a site's locales, default locale, prefix policy, and named page and post definitions. Each definition is a map of text, number, or image fields. Fields can be required for publication and can hold either shared or localized values. Use `ContentValues<typeof fields>` to infer the combined published value type.
 
@@ -14,7 +58,7 @@ A headless CMS for Next.js websites.
 
 ## Development
 
-After applying migration 003, publishing a slug change records the previous public URL. The Next.js fixture calls `store.redirectForPath(pathname)` from its proxy before serving cached pages. This costs one indexed PostgreSQL lookup per matching request. When it finds a redirect, the proxy returns HTTP 308 and preserves the query string. Earlier releases stored locale-relative history, so tracking starts from each translation's current public URL.
+Mount `cms.proxy` at the request boundary to redirect previous slugs and normalize locale URLs before Next.js serves a cached page. Query strings survive redirects. Run `pnpm exec cms-routes src/lib/cms.ts` to check a proposed locale configuration against existing publications before deployment. [Route Configuration Changes](docs/routing/configuration-changes.md)
 
 Use `(await store.publishedRoutes()).seo(origin)` with the site's canonical origin, for example `https://example.pl`. Pass `seo.forPath(publicPath)` as Next.js metadata's `alternates` on a published page and return `seo.sitemap()` from `app/sitemap.js`. Read titles and descriptions from the published translation. Use `store.publishedRoutes("posts")` to build a blog listing.
 
@@ -22,7 +66,7 @@ The Next.js fixture invalidates the root layout and sitemap after a successful p
 
 ### PostgreSQL
 
-Use a dedicated PostgreSQL database for each site. Set `DATABASE_URL` in the deployment environment and run `pnpm exec cms-migrate` from the consuming project. The command applies the packaged SQL migrations in order. Rerunning it preserves existing entries and history.
+Use a dedicated PostgreSQL database for each site. Set `DATABASE_URL` in the deployment environment and run `pnpm exec cms-migrate` from the consuming project. Before the first production deployment the package has a single editable baseline. Reset and reseed the development database after changing that SQL file. Rerunning it preserves existing entries and history.
 
 Server code can import `openStore(config, url)` from `@7ovr/cms/postgres`. Reuse the store across requests. Create an entry against a named page or post definition, then use its ID and a locale to select a translation. A null locale selects shared fields.
 
@@ -35,7 +79,9 @@ Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to run the integ
 
 ### Editor Backend
 
-The admin uses Base UI for action buttons, language and model selectors, and keyboard navigation between document panels. Its visual styles ship with the CMS. [Base UI](https://base-ui.com/react/overview/about)
+The admin uses shadcn/ui components from the Base UI `base-nova` preset. Import the packaged stylesheet to style the editor, including its menus and dialogs. [Admin Component Library](docs/admin/component-library.md)
+
+Use `<Admin previewPath="/cms-preview" />` to preview a saved translation with the host's real page component. For local uploads, pass a persistent directory to the editor and mount its local media reader. [Page Preview](docs/publishing/page-preview.md) / [Local Image Storage](docs/media/local-development.md)
 
 Mount the React admin at `app/admin/page.jsx`:
 
@@ -45,22 +91,24 @@ import { Admin } from "@7ovr/cms/admin";
 import "@7ovr/cms/admin.css";
 
 export default function AdminPage() {
-  return <Admin />;
+  return <Admin defaultLanguage="pl" brand={{ name: "Tall Order", logoSrc: "/icon.svg" }} />;
 }
 ```
 
-In `app/api/cms/edit/route.ts`, export your server-side `editor.adminHandler` as both `GET` and `POST`. Mount the auth handler as described below. Supply an `onPublished` callback to `openEditor` to refresh the site's pages and sitemap after publication. The React 19 admin uses the current site's shared-password session for every private operation. [Next.js Integration](fixtures/next-site/editor.js)
+The optional `defaultLanguage` prop accepts `"en"` (default) or `"pl"`. Editors can switch the interface language on sign-in or in the sidebar. The content language and publishing target are selected independently. Site-defined field labels and help text come from your schema.
 
-The Pages and Posts lists include empty entries, drafts, and translations. Open a document, choose its language, and save changes as a draft. Preview displays the saved field values. Publish updates the selected scope. Versions can be restored to a new draft. A stale revision returns HTTP 409 and keeps the unsaved form available until the editor chooses to reload.
+In `app/api/cms/edit/route.ts`, export your server-side `editor.adminHandler` as both `GET` and `POST`. Mount the auth handler as described below. Supply an `onPublished` callback to `openEditor` to refresh the site's pages and sitemap after publication. The React 19 admin uses the current site's shared-password session for every private operation. [Next.js Integration](docs/routing/next-integration.md)
+
+The sidebar lists the configured collections. Lists include empty entries, drafts, and translations. Open a document, choose its language, and save changes as a draft. Preview displays the saved field values. Publish updates the selected scope. Versions can be restored to a new draft. A stale revision returns HTTP 409. The editor can review overlapping changes before saving against the latest draft.
 
 Run the migrations, then create one editor instance in a server-only module. The host reads the settings from its deployment environment. Generate the password hash once with `await hashEditorPassword(password)` from `@7ovr/cms/editor` and generate a separate random session secret of at least 32 characters.
 
 ```ts
 import "server-only";
 import { openEditor } from "@7ovr/cms/editor";
-import { config } from "./cms.config";
+import { cms } from "@lib/cms";
 
-export const editor = openEditor(config, {
+export const editor = openEditor(cms.config, {
   databaseUrl: process.env.DATABASE_URL!,
   origin: process.env.CMS_ORIGIN!,
   passwordHash: process.env.CMS_ADMIN_PASSWORD_HASH!,
