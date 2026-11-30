@@ -52,6 +52,7 @@ export const polish = {
   "No posts yet": "Brak wpisów",
   "Search...": "Szukaj...",
   Pagination: "Stronicowanie",
+  "Rows per page": "Wierszy na stronę",
   Previous: "Poprzednia",
   Next: "Następna",
   "Page {{page}} of {{total}}": "Strona {{page}} z {{total}}",

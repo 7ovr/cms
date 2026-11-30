@@ -1,12 +1,22 @@
 "use client";
 import { cn } from "cn";
-import { useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { pageSizes, type ListLocation } from "@/admin/collection-location";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+} from "@/admin/ui/select";
 import {
   getCoreRowModel,
   getSortedRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   useReactTable,
+  functionalUpdate,
   type ColumnDef,
 } from "@tanstack/react-table";
 import {
@@ -78,31 +88,51 @@ export function CollectionTable({
   locale,
   onOpen,
   children,
+  list,
+  onChange,
 }: {
   data: DocumentItem[];
   kind: Kind;
   locale: string;
   onOpen: (id: string) => void;
   children: ReactNode;
+  list: ListLocation;
+  onChange: (next: ListLocation, replace?: boolean) => void;
 }) {
   const { t, uiLanguage } = useAdminLanguage();
-  const [search, setSearch] = useState("");
+  const search = list.q;
+  const setSearch = (q: string) => onChange({ ...list, q, page: 1 }, true);
+  const sorting = list.sort
+    ? [{ id: list.sort.replace(/^-/, ""), desc: list.sort.startsWith("-") }]
+    : [];
   const table = useReactTable({
     data,
     columns,
     getRowId: (row) => row.id,
-    state: { globalFilter: search.trim() },
+    state: {
+      globalFilter: search.trim(),
+      sorting,
+      pagination: { pageIndex: list.page - 1, pageSize: list.pageSize },
+    },
+    autoResetPageIndex: false,
+    onSortingChange: (update) => {
+      const [next] = functionalUpdate(update, sorting);
+      onChange({ ...list, sort: next ? (next.desc ? "-" : "") + next.id : "", page: 1 });
+    },
     globalFilterFn: "includesString",
     enableMultiSort: false,
     initialState: {
       columnVisibility: { model: false, path: kind === "pages" },
-      pagination: { pageIndex: 0, pageSize: 10 },
     },
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+  const pageCount = Math.max(1, table.getPageCount());
+  useEffect(() => {
+    if (list.page > pageCount) onChange({ ...list, page: pageCount }, true);
+  }, [list, pageCount, onChange]);
   return (
     <div
       className={cn(
@@ -122,10 +152,7 @@ export function CollectionTable({
             aria-label={t("Search documents")}
             placeholder={t("Search...")}
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              table.setPageIndex(0);
-            }}
+            onChange={(event) => setSearch(event.target.value)}
           />
         </InputGroup>
         {children}
@@ -267,36 +294,60 @@ export function CollectionTable({
           )}
         </Empty>
       )}
-      {table.getPageCount() > 1 && (
-        <Pagination aria-label={t("Pagination")} className="justify-end">
-          <PaginationContent className="gap-3">
-            <PaginationItem>
-              <PaginationPrevious
-                aria-label={t("Previous")}
-                text={t("Previous")}
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.previousPage()}
-              />
-            </PaginationItem>
-            <PaginationItem
-              aria-live="polite"
-              className="text-xs text-muted-foreground tabular-nums"
+      {data.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            {t("Rows per page")}
+            <Select
+              value={list.pageSize}
+              onValueChange={(size) => {
+                if (size !== null) onChange({ ...list, pageSize: size, page: 1 });
+              }}
             >
-              {t("Page {{page}} of {{total}}", {
-                page: table.getState().pagination.pageIndex + 1,
-                total: table.getPageCount(),
-              })}
-            </PaginationItem>
-            <PaginationItem>
-              <PaginationNext
-                aria-label={t("Next")}
-                text={t("Next")}
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.nextPage()}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
+              <SelectTrigger aria-label={t("Rows per page")} size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {pageSizes.map((size) => (
+                    <SelectItem key={size} value={size}>
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </label>
+          <Pagination aria-label={t("Pagination")} className="mx-0 w-auto">
+            <PaginationContent className="gap-3">
+              <PaginationItem>
+                <PaginationPrevious
+                  aria-label={t("Previous")}
+                  text={t("Previous")}
+                  disabled={!table.getCanPreviousPage()}
+                  onClick={() => onChange({ ...list, page: list.page - 1 })}
+                />
+              </PaginationItem>
+              <PaginationItem
+                aria-live="polite"
+                className="text-xs text-muted-foreground tabular-nums"
+              >
+                {t("Page {{page}} of {{total}}", {
+                  page: table.getState().pagination.pageIndex + 1,
+                  total: pageCount,
+                })}
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationNext
+                  aria-label={t("Next")}
+                  text={t("Next")}
+                  disabled={!table.getCanNextPage()}
+                  onClick={() => onChange({ ...list, page: list.page + 1 })}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
       )}
     </div>
   );

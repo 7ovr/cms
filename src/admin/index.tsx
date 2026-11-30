@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 
 import { CollectionTable } from "@/admin/collection-table";
+import { defaultList, readList, writeList, type ListLocation } from "@/admin/collection-location";
 import { Button } from "@/admin/ui/button";
 import { Avatar, AvatarFallback } from "@/admin/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/admin/ui/popover";
@@ -299,6 +300,7 @@ function Workspace({
     [leaving, setLeaving] = useState<(() => void) | null>(null);
 
   const [view, setView] = useState<DocumentView>("content");
+  const [list, setList] = useState(defaultList);
   const position = useRef(0);
   const replay = useRef(false);
 
@@ -321,6 +323,7 @@ function Workspace({
     const nextKind =
       row?.kind ?? available.find((key) => key === collection) ?? available[0] ?? "pages";
     setKind(nextKind);
+    setList(readList(url.searchParams, nextKind));
     setPagesExpanded(nextKind === "pages");
     setEntryId(row?.id ?? null);
     setLocale(
@@ -331,6 +334,23 @@ function Workspace({
       if (nextView === "content") url.searchParams.delete("tab");
       window.history.replaceState(window.history.state, "", url);
     }
+  }
+
+  function writeLocation(url: URL, replace: boolean) {
+    if (url.href === window.location.href) return;
+    if (!replace) position.current++;
+    window.history[replace ? "replaceState" : "pushState"](
+      { ...window.history.state, cmsPosition: position.current },
+      "",
+      url,
+    );
+  }
+
+  function changeList(next: ListLocation, replace = false) {
+    const url = new URL(window.location.href);
+    writeList(url.searchParams, next);
+    writeLocation(url, replace);
+    setList(next);
   }
 
   function navigate(
@@ -350,14 +370,11 @@ function Workspace({
     if (language && language !== catalog?.site.defaultLocale)
       url.searchParams.set("locale", language);
     else url.searchParams.delete("locale");
-    if (url.href !== window.location.href) {
-      if (!replace) position.current++;
-      window.history[replace ? "replaceState" : "pushState"](
-        { cmsPosition: position.current },
-        "",
-        url,
-      );
+    if (kind !== nextKind) {
+      writeList(url.searchParams, defaultList);
+      setList(defaultList);
     }
+    writeLocation(url, replace);
     setView(nextView);
     setKind(nextKind);
     if (kind !== nextKind || entryId !== id || !id) setPagesExpanded(nextKind === "pages");
@@ -786,6 +803,8 @@ function Workspace({
           ) : (
             <CollectionTable
               key={kind}
+              list={list}
+              onChange={changeList}
               kind={kind}
               locale={locale}
               data={documents.map((row) => {
