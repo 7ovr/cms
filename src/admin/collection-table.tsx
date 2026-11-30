@@ -1,6 +1,16 @@
 "use client";
 import { cn } from "cn";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/admin/ui/alert-dialog";
 import { pageSizes, type ListLocation } from "@/admin/collection-location";
 import {
   Select,
@@ -31,6 +41,7 @@ import {
   ChevronDownIcon,
   ChevronsUpDownIcon,
   SearchIcon,
+  Trash2Icon,
   FileTextIcon,
   NewspaperIcon,
 } from "lucide-react";
@@ -87,6 +98,8 @@ export function CollectionTable({
   kind,
   locale,
   onOpen,
+  onDelete,
+  busy,
   children,
   list,
   onChange,
@@ -95,11 +108,14 @@ export function CollectionTable({
   kind: Kind;
   locale: string;
   onOpen: (id: string) => void;
+  onDelete: (id: string) => void;
+  busy: boolean;
   children: ReactNode;
   list: ListLocation;
   onChange: (next: ListLocation, replace?: boolean) => void;
 }) {
   const { t, uiLanguage } = useAdminLanguage();
+  const [deleting, setDeleting] = useState<DocumentItem | null>(null);
   const search = list.q;
   const setSearch = (q: string) => onChange({ ...list, q, page: 1 }, true);
   const sorting = list.sort
@@ -165,6 +181,7 @@ export function CollectionTable({
               {kind === "pages" && <col className="w-1/5" />}
               <col className="w-1/4" />
               <col />
+              {kind === "pages" && <col className="w-px" />}
             </colgroup>
             <TableHeader className="bg-muted [&_th]:font-semibold [&_tr]:border-foreground/25">
               <TableRow>
@@ -201,6 +218,11 @@ export function CollectionTable({
                     </TableHead>
                   );
                 })}
+                {kind === "pages" && (
+                  <TableHead scope="col" className="text-right">
+                    {t("Actions")}
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -262,6 +284,22 @@ export function CollectionTable({
                     <TableCell className="text-right">
                       <StatusBadge status={row.publicationStatus}>{row.publication}</StatusBadge>
                     </TableCell>
+                    {kind === "pages" && (
+                      <TableCell className="text-right">
+                        <Button
+                          size="icon-sm"
+                          variant="destructive"
+                          disabled={busy}
+                          aria-label={t("Delete {{title}}", { title: row.title })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDeleting(row);
+                          }}
+                        >
+                          <Trash2Icon aria-hidden="true" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })}
@@ -294,6 +332,37 @@ export function CollectionTable({
           )}
         </Empty>
       )}
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("Delete {{title}}?", { title: deleting?.title ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                "This permanently deletes the page in every language, including drafts, published versions, and redirects.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deleting) onDelete(deleting.id);
+                setDeleting(null);
+              }}
+            >
+              {t("Delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {data.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm leading-5 font-medium">
           <label className="flex items-center gap-2">

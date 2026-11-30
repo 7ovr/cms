@@ -7,6 +7,7 @@ import { EditorAccessError, type EditorOptions } from "@/editor/options";
 const scope = z.object({ entryId: z.uuid(), locale: z.string().min(1).nullable() });
 const revision = z.number().int().nonnegative();
 const operation = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("deletePage"), entryId: z.uuid() }),
   z.object({
     operation: z.literal("create"),
     kind: z.enum(["pages", "posts"]),
@@ -94,6 +95,10 @@ export function createAdminHandler(
       }
       if (query.get("operation") === "upload") return json(await upload(request));
       const input = operation.parse(await request.json());
+      if (input.operation === "deletePage") {
+        await store.deletePage(input.entryId);
+        return json({ refreshPending: !(await refresh({ entryId: input.entryId, locale: null })) });
+      }
       if (input.operation === "create")
         return json(await store.createEntry(input.kind, input.model));
       if (input.operation === "restore")

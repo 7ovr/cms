@@ -129,6 +129,14 @@ export const polish = {
   Restore: "Przywróć",
   "Restore preview": "Podgląd przywracania",
   Cancel: "Anuluj",
+  Actions: "Akcje",
+  Delete: "Usuń",
+  "Delete {{title}}": "Usuń {{title}}",
+  "Delete {{title}}?": "Usunąć {{title}}?",
+  "This permanently deletes the page in every language, including drafts, published versions, and redirects.":
+    "Strona zostanie trwale usunięta we wszystkich językach wraz ze szkicami, opublikowanymi wersjami i przekierowaniami.",
+  "Page deleted. The site cache could not be refreshed.":
+    "Strona została usunięta. Nie udało się odświeżyć pamięci podręcznej witryny.",
   Apply: "Zastosuj",
   "Set the path for the {{language}} draft.":
     "Ustaw ścieżkę szkicu dla wybranej wersji językowej ({{language}}).",

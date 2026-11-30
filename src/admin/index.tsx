@@ -803,6 +803,18 @@ function Workspace({
           ) : (
             <CollectionTable
               key={kind}
+              busy={busy}
+              onDelete={(id) =>
+                void run(async () => {
+                  const result = await post<{ refreshPending: boolean }>({
+                    operation: "deletePage",
+                    entryId: id,
+                  });
+                  await refresh();
+                  if (result.refreshPending)
+                    setError(t("Page deleted. The site cache could not be refreshed."));
+                })
+              }
               list={list}
               onChange={changeList}
               kind={kind}

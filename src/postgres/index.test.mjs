@@ -172,6 +172,16 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   await assert.rejects(renamedConfig.unpublish(pl, 2), RevisionConflict);
   await renamedConfig.unpublish(pl, 10);
   assert.equal((await renamedConfig.publishedRoutes()).resolve(latest).status, 404);
+  await renamedConfig.deletePage(other.entryId);
+  await renamedConfig.deletePage(other.entryId);
+  assert.equal(
+    (await renamedConfig.listEntries()).some((row) => row.id === other.entryId),
+    false,
+  );
+  assert.deepEqual(await renamedConfig.history(other), []);
+  assert.equal(await renamedConfig.readDraft(otherShared), null);
+  assert.equal(await renamedConfig.redirectForPath(path), null);
+  assert.equal((await renamedConfig.publishedRoutes()).paths.length, 0);
 });
 
 test(
