@@ -107,7 +107,7 @@ export function CollectionTable({
     <div
       className={cn(
         "mx-auto flex w-full min-w-0 flex-col gap-4 px-4 py-6 md:px-8 md:py-8",
-        kind === "pages" ? "max-w-4xl" : "max-w-3xl",
+        kind === "pages" ? "max-w-6xl" : "max-w-3xl",
       )}
     >
       <h1 className="text-document-title">{t(label(kind))}</h1>
