@@ -42,7 +42,6 @@ import {
   ChevronsUpDownIcon,
   SearchIcon,
   Trash2Icon,
-  PencilIcon,
   FileTextIcon,
   NewspaperIcon,
 } from "lucide-react";
@@ -151,12 +150,7 @@ export function CollectionTable({
     if (list.page > pageCount) onChange({ ...list, page: pageCount }, true);
   }, [list, pageCount, onChange]);
   return (
-    <div
-      className={cn(
-        "mx-auto flex w-full min-w-0 flex-col gap-4 px-4 py-6 md:px-8 md:py-8",
-        kind === "pages" ? "max-w-6xl" : "max-w-3xl",
-      )}
-    >
+    <div className="mx-auto flex w-full min-w-0 flex-col gap-4 px-4 py-6 md:px-8 md:py-8 max-w-6xl">
       <h1 className="text-document-title">{t(label(kind))}</h1>
       <div className="flex items-center justify-between gap-3">
         <InputGroup className="min-w-0 max-w-xs flex-1 bg-background">
@@ -287,34 +281,19 @@ export function CollectionTable({
                       <StatusBadge status={row.publicationStatus}>{row.publication}</StatusBadge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          size="icon-sm"
-                          variant="secondary"
-                          disabled={busy}
-                          aria-label={t("Edit {{title}}", { title: row.title })}
-                          title={t("Edit {{title}}", { title: row.title })}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onOpen(row.id);
-                          }}
-                        >
-                          <PencilIcon aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="destructive"
-                          disabled={busy}
-                          aria-label={t("Delete {{title}}", { title: row.title })}
-                          title={t("Delete {{title}}", { title: row.title })}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setDeleting(row);
-                          }}
-                        >
-                          <Trash2Icon aria-hidden="true" />
-                        </Button>
-                      </div>
+                      <Button
+                        size="icon-sm"
+                        variant="destructive"
+                        disabled={busy}
+                        aria-label={t("Delete {{title}}", { title: row.title })}
+                        title={t("Delete {{title}}", { title: row.title })}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDeleting(row);
+                        }}
+                      >
+                        <Trash2Icon aria-hidden="true" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );

@@ -294,7 +294,7 @@ function Workspace({
     [entryId, setEntryId] = useState<string | null>(null),
     [locale, setLocale] = useState("");
 
-  const [pagesExpanded, setPagesExpanded] = useState(true);
+  const [expandedKind, setExpandedKind] = useState<Kind | null>("pages");
   const [session, setSession] = useState(0);
   const [dirty, setDirty] = useState(false),
     [leaving, setLeaving] = useState<(() => void) | null>(null);
@@ -324,7 +324,7 @@ function Workspace({
       row?.kind ?? available.find((key) => key === collection) ?? available[0] ?? "pages";
     setKind(nextKind);
     setList(readList(url.searchParams, nextKind));
-    setPagesExpanded(nextKind === "pages");
+    setExpandedKind(nextKind);
     setEntryId(row?.id ?? null);
     setLocale(
       language && data.site.locales.includes(language) ? language : data.site.defaultLocale,
@@ -377,7 +377,7 @@ function Workspace({
     writeLocation(url, replace);
     setView(nextView);
     setKind(nextKind);
-    if (kind !== nextKind || entryId !== id || !id) setPagesExpanded(nextKind === "pages");
+    if (kind !== nextKind || entryId !== id || !id) setExpandedKind(nextKind);
     setEntryId(id);
     setLocale(language);
     setError("");
@@ -532,7 +532,6 @@ function Workspace({
   const documents = Array.from(collection.values(), (document) => document.row);
   const postModels = Object.keys(site.posts ?? {});
   const entry = entryId ? (collection.get(entryId)?.row ?? null) : null;
-  const countOf = (target: Kind) => collections[target].size;
   function display(row: Row) {
     const document = collections[row.kind].get(row.id)!;
     const translated = document.scopes.get(locale)?.title;
@@ -614,6 +613,7 @@ function Workspace({
               .filter((k) => Object.keys(site[k] ?? {}).length)
               .map((k) => {
                 const Icon = kindIcons[k];
+                const expanded = expandedKind === k;
                 return (
                   <div key={k}>
                     <div
@@ -629,38 +629,32 @@ function Workspace({
                       >
                         <Icon aria-hidden="true" />
                         {t(label(k))}
-                        {k !== "pages" && (
-                          <span
-                            aria-hidden="true"
-                            className="ml-auto hidden text-xs text-muted-foreground tabular-nums md:inline"
-                          >
-                            {countOf(k)}
-                          </span>
-                        )}
                       </Button>
 
-                      {k === "pages" && (
-                        <Button
-                          size="icon-sm"
-                          className="mr-1 shrink-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
-                          variant="ghost"
-                          disabled={busy}
-                          aria-label={pagesExpanded ? t("Collapse pages") : t("Expand pages")}
-                          aria-expanded={pagesExpanded}
-                          aria-controls="cms-page-links"
-                          onClick={() => setPagesExpanded(!pagesExpanded)}
-                        >
-                          <ChevronDownIcon className={pagesExpanded ? undefined : "-rotate-90"} />
-                        </Button>
-                      )}
-                    </div>
-                    {k === "pages" && (
-                      <ul
-                        id="cms-page-links"
-                        hidden={!pagesExpanded}
-                        className="mt-1 ml-4 grid gap-1 border-l pl-2"
+                      <Button
+                        size="icon-sm"
+                        className="mr-1 shrink-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={
+                          k === "pages"
+                            ? expanded
+                              ? t("Collapse pages")
+                              : t("Expand pages")
+                            : expanded
+                              ? t("Collapse posts")
+                              : t("Expand posts")
+                        }
+                        aria-expanded={expanded}
+                        aria-controls={`cms-${k}-links`}
+                        onClick={() => setExpandedKind(expanded ? null : k)}
                       >
-                        {Array.from(collections.pages.values(), ({ row }) => (
+                        <ChevronDownIcon className={expanded ? undefined : "-rotate-90"} />
+                      </Button>
+                    </div>
+                    {expanded && (
+                      <ul id={`cms-${k}-links`} className="mt-1 ml-4 grid gap-1 border-l pl-2">
+                        {Array.from(collections[k].values(), ({ row }) => (
                           <li key={row.id} className="min-w-0">
                             <Button
                               variant={entryId === row.id ? "secondary" : "ghost"}
@@ -672,7 +666,7 @@ function Workspace({
                                 if (entryId !== row.id)
                                   guard(() => {
                                     setDirty(false);
-                                    navigate("pages", row.id, locale);
+                                    navigate(k, row.id, locale);
                                   });
                               }}
                             >

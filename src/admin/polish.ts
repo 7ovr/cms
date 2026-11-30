@@ -52,7 +52,6 @@ export const polish = {
   "Pages added through your site setup appear here.":
     "Tutaj pojawią się strony dodane podczas konfiguracji witryny.",
   "Create Post": "Utwórz wpis",
-  "Edit {{title}}": "Edytuj {{title}}",
   "Post type": "Typ wpisu",
   "No posts yet": "Brak wpisów",
   "Search...": "Szukaj...",
@@ -149,6 +148,8 @@ export const polish = {
   Apply: "Zastosuj",
   "Set the path for the {{language}} draft.":
     "Ustaw ścieżkę szkicu dla wybranej wersji językowej ({{language}}).",
+  "Collapse posts": "Zwiń listę wpisów",
+  "Expand posts": "Rozwiń listę wpisów",
   "Collapse pages": "Zwiń listę stron",
   "Expand pages": "Rozwiń listę stron",
   "Publish {{title}}?": "Opublikować {{title}}?",
