@@ -39,8 +39,7 @@ function PaginationPrevious({
     <Button
       variant="secondary"
       aria-label="Go to previous page"
-      size="sm"
-      className={cn("pl-1.5!", className)}
+      className={cn("flex w-full", className)}
       {...props}
     >
       <ChevronLeftIcon data-icon="inline-start" />
@@ -58,8 +57,7 @@ function PaginationNext({
     <Button
       variant="secondary"
       aria-label="Go to next page"
-      size="sm"
-      className={cn("pr-1.5!", className)}
+      className={cn("flex w-full", className)}
       {...props}
     >
       <span className="hidden sm:block">{text}</span>

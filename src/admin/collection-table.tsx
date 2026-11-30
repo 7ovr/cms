@@ -295,8 +295,8 @@ export function CollectionTable({
         </Empty>
       )}
       {data.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm leading-5 font-medium">
+          <label className="flex items-center gap-2">
             {t("Rows per page")}
             <Select
               value={list.pageSize}
@@ -304,7 +304,7 @@ export function CollectionTable({
                 if (size !== null) onChange({ ...list, pageSize: size, page: 1 });
               }}
             >
-              <SelectTrigger aria-label={t("Rows per page")} size="sm">
+              <SelectTrigger aria-label={t("Rows per page")} className="w-16 py-0 tabular-nums">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -319,7 +319,7 @@ export function CollectionTable({
             </Select>
           </label>
           <Pagination aria-label={t("Pagination")} className="mx-0 w-auto">
-            <PaginationContent className="gap-3">
+            <PaginationContent className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
               <PaginationItem>
                 <PaginationPrevious
                   aria-label={t("Previous")}
@@ -330,7 +330,7 @@ export function CollectionTable({
               </PaginationItem>
               <PaginationItem
                 aria-live="polite"
-                className="text-xs text-muted-foreground tabular-nums"
+                className="px-1 text-center whitespace-nowrap text-muted-foreground tabular-nums"
               >
                 {t("Page {{page}} of {{total}}", {
                   page: table.getState().pagination.pageIndex + 1,
