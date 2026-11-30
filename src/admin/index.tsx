@@ -830,11 +830,9 @@ function Workspace({
                   title: title.text,
                   translated: title.translated,
                   path:
-                    row.kind === "pages" && site.hostPages?.includes(row.model)
-                      ? ""
-                      : path
-                        ? publicUrl(site, locale, path, "")
-                        : t("Not set"),
+                    path && !(row.kind === "pages" && site.hostPages?.includes(row.model))
+                      ? publicUrl(site, locale, path, "")
+                      : "",
                   model: label(row.model),
                   languages: languages.map((code) => ({
                     code,

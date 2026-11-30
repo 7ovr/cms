@@ -183,7 +183,7 @@ export function CollectionTable({
               <col />
               {kind === "pages" && <col className="w-px" />}
             </colgroup>
-            <TableHeader className="bg-muted [&_th]:font-semibold [&_tr]:border-foreground/25">
+            <TableHeader className="bg-muted text-[0.8rem] leading-5 [&_th]:font-semibold [&_tr]:border-foreground/25">
               <TableRow>
                 {table.getFlatHeaders().map(({ column }) => {
                   const direction = column.getIsSorted();
@@ -209,7 +209,10 @@ export function CollectionTable({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="px-0 font-semibold"
+                        className={cn(
+                          "flex w-fit px-0 leading-5 font-semibold",
+                          column.id === "publication" && "ml-auto",
+                        )}
                         onClick={column.getToggleSortingHandler()}
                       >
                         {t(label(column.id))}
@@ -220,7 +223,7 @@ export function CollectionTable({
                 })}
                 {kind === "pages" && (
                   <TableHead scope="col" className="text-right">
-                    {t("Actions")}
+                    <span className="flex h-7 items-center justify-end">{t("Actions")}</span>
                   </TableHead>
                 )}
               </TableRow>
@@ -278,7 +281,7 @@ export function CollectionTable({
                           ))}
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">{t("Not started")}</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
