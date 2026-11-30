@@ -2,9 +2,9 @@ import { openStore, type Scope, type Snapshot } from "@/postgres/index";
 import { connect } from "@/postgres/connection";
 import type { SiteConfig } from "@/schema";
 import { createEditorAuth } from "@/editor/auth";
-import type { EditorOptions } from "@/editor/options";
+import { EditorAccessError, type EditorOptions } from "@/editor/options";
 import { mediaStorage, uploadImage } from "@/editor/media";
-import { createAdminHandler } from "@/editor/handler";
+import { createAdminHandler, unpublishPost } from "@/editor/handler";
 
 export { EditorAccessError, type EditorOptions } from "@/editor/options";
 import { hashPassword } from "better-auth/crypto";
@@ -60,6 +60,7 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
     },
     async createEntry(request: Request, kind: "pages" | "posts", model: string) {
       await auth.authorize(request, "POST");
+      if (kind === "pages") throw new EditorAccessError(403);
       return store.createEntry(kind, model);
     },
     async saveDraft(request: Request, scope: Scope, expected: number, snapshot: Snapshot) {
@@ -72,7 +73,7 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
     },
     async unpublish(request: Request, scope: Scope, expected: number) {
       await auth.authorize(request, "POST");
-      return store.unpublish(scope, expected);
+      return unpublishPost(store, scope, expected);
     },
     async restoreDraft(request: Request, scope: Scope, expected: number, revision: number) {
       await auth.authorize(request, "POST");

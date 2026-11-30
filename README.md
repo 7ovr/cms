@@ -8,7 +8,7 @@ A headless CMS for Next.js App Router sites. Define editable fields in TypeScrip
 
 1. **Install the package.** For the v0.0.1 development build, run `npm pack` in this checkout, then `pnpm add <path-to-tarball>` in your Next.js project.
 2. **Configure the site.** Set `DATABASE_URL` and `SITE_URL`, generate the editor credentials with `pnpm exec cms-credentials`, and run `pnpm exec cms-migrate`. Define your languages, pages, posts, and fields in `src/lib/cms.ts`.
-3. **Connect the editor.** Mount the admin, API handlers, and public route using the [Next.js Integration Guide](docs/routing/next-integration.md). Open `/admin`, create a page, and publish its first translation.
+3. **Connect the editor.** Mount the admin, API handlers, and public route using the [Next.js Integration Guide](docs/routing/next-integration.md). Create each page in your site setup with `store.createEntry("pages", model)`. Editors can then open it in `/admin`, edit its fields, and publish translations. They can also create and delete posts.
 
 ## Work on the Package
 

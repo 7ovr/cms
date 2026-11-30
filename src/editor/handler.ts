@@ -45,6 +45,16 @@ function definitions(group: SiteConfig["pages"]) {
   );
 }
 
+export async function unpublishPost(
+  store: ReturnType<typeof openStore>,
+  scope: Scope,
+  revision: number,
+) {
+  if ((await store.readPublishedDocument(scope))?.kind !== "posts")
+    throw new EditorAccessError(403);
+  return store.unpublish(scope, revision);
+}
+
 export function createAdminHandler(
   config: SiteConfig,
   store: ReturnType<typeof openStore>,
@@ -96,11 +106,13 @@ export function createAdminHandler(
       }
       if (query.get("operation") === "upload") return json(await upload(request));
       const input = operation.parse(await request.json());
-      if (input.operation === "deletePage" || input.operation === "deletePost") {
-        await store.deleteEntry(
-          input.operation === "deletePage" ? "pages" : "posts",
-          input.entryId,
-        );
+      if (
+        input.operation === "deletePage" ||
+        (input.operation === "create" && input.kind === "pages")
+      )
+        throw new EditorAccessError(403);
+      if (input.operation === "deletePost") {
+        await store.deleteEntry("posts", input.entryId);
         return json({ refreshPending: !(await refresh({ entryId: input.entryId, locale: null })) });
       }
       if (input.operation === "create")
@@ -116,7 +128,7 @@ export function createAdminHandler(
       }
       const published =
         input.operation === "unpublish"
-          ? await store.unpublish(input.scope, input.revision)
+          ? await unpublishPost(store, input.scope, input.revision)
           : await store.publish(input.scope, input.revision);
       return (await refresh(input.scope))
         ? json(published)

@@ -796,18 +796,12 @@ function Workspace({
               onDelete={(id) =>
                 void run(async () => {
                   const result = await post<{ refreshPending: boolean }>({
-                    operation: kind === "pages" ? "deletePage" : "deletePost",
+                    operation: "deletePost",
                     entryId: id,
                   });
                   await refresh();
                   if (result.refreshPending)
-                    setError(
-                      t(
-                        kind === "pages"
-                          ? "Page deleted. The site cache could not be refreshed."
-                          : "Post deleted. The site cache could not be refreshed.",
-                      ),
-                    );
+                    setError(t("Post deleted. The site cache could not be refreshed."));
                 })
               }
               list={list}

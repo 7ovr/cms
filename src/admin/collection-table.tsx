@@ -176,7 +176,7 @@ export function CollectionTable({
               {kind === "pages" && <col className="w-1/5" />}
               <col className="w-1/4" />
               <col />
-              <col className="w-px" />
+              {kind === "posts" && <col className="w-px" />}
             </colgroup>
             <TableHeader className="bg-muted text-[0.8rem] leading-5 [&_th]:font-semibold [&_tr]:border-foreground/25">
               <TableRow>
@@ -216,9 +216,11 @@ export function CollectionTable({
                     </TableHead>
                   );
                 })}
-                <TableHead scope="col" className="text-right">
-                  <span className="flex h-7 items-center justify-end">{t("Actions")}</span>
-                </TableHead>
+                {kind === "posts" && (
+                  <TableHead scope="col" className="text-right">
+                    <span className="flex h-7 items-center justify-end">{t("Actions")}</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -280,21 +282,23 @@ export function CollectionTable({
                     <TableCell className="text-right">
                       <StatusBadge status={row.publicationStatus}>{row.publication}</StatusBadge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="icon-sm"
-                        variant="destructive"
-                        disabled={busy}
-                        aria-label={t("Delete {{title}}", { title: row.title })}
-                        title={t("Delete {{title}}", { title: row.title })}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setDeleting(row);
-                        }}
-                      >
-                        <Trash2Icon aria-hidden="true" />
-                      </Button>
-                    </TableCell>
+                    {kind === "posts" && (
+                      <TableCell className="text-right">
+                        <Button
+                          size="icon-sm"
+                          variant="destructive"
+                          disabled={busy}
+                          aria-label={t("Delete {{title}}", { title: row.title })}
+                          title={t("Delete {{title}}", { title: row.title })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDeleting(row);
+                          }}
+                        >
+                          <Trash2Icon aria-hidden="true" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })}

@@ -196,7 +196,8 @@ test(
     }
     const original = await upload("red"),
       replacement = await upload("blue");
-    scope.entryId = await editor.createEntry(post(second), "pages", "home");
+    await assert.rejects(editor.createEntry(post(second), "pages", "home"), { status: 403 });
+    scope.entryId = await store.createEntry("pages", "home");
     const path = "/home-" + scope.entryId;
     const draft = (id, alt) => ({ path, content: { cover: { id, alt } } });
     await editor.saveDraft(post(second), scope, 0, draft(randomUUID(), "Okładka"));

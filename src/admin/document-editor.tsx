@@ -833,7 +833,7 @@ function ScopeEditor(props: ScopeEditorProps) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(view === "preview" || view === "history") && saveStatus}
-            {(dirty || Boolean(rowFor(locale)?.liveRevision)) && (
+            {(dirty || (row.kind === "posts" && Boolean(rowFor(locale)?.liveRevision))) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -853,7 +853,7 @@ function ScopeEditor(props: ScopeEditorProps) {
                         {t("Discard changes")}
                       </DropdownMenuItem>
                     )}
-                    {Boolean(rowFor(locale)?.liveRevision) && (
+                    {row.kind === "posts" && Boolean(rowFor(locale)?.liveRevision) && (
                       <DropdownMenuItem
                         variant="destructive"
                         disabled={blocked}
