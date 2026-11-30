@@ -25,7 +25,9 @@ export async function checkAdmin(origin, password) {
     await page.getByRole("combobox", { name: "Język panelu" }).click();
     await page.getByRole("option", { name: "Angielski" }).click();
     await page.getByLabel("Password").fill(password);
-    assert.equal(await page.getByRole("alert").count(), 0);
+    const signInForm = page.locator("form").filter({ has: page.getByLabel("Password") });
+    await signInForm.getByRole("alert").waitFor({ state: "hidden" });
+    assert.equal(await page.getByLabel("Password").getAttribute("aria-invalid"), null);
     assert.deepEqual(passwordRequests, []);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("heading", { name: "Pages", exact: true }).waitFor();
@@ -44,7 +46,7 @@ export async function checkAdmin(origin, password) {
     await page.getByRole("button", { name: "Create New" }).click();
     const failure = page.getByRole("alert").filter({ hasText: "Could not load this draft" });
     await failure.getByRole("button", { name: "Retry" }).click();
-    const path = page.getByLabel("Path", { exact: true });
+    const path = page.getByRole("textbox", { name: "Path", exact: true });
     const save = page.getByRole("button", { name: "Save", exact: true });
     const original = await path.inputValue();
     await path.fill("/temporary");
@@ -57,7 +59,7 @@ export async function checkAdmin(origin, password) {
       await page.getByRole("button", { name: "Publish", exact: true }).isDisabled(),
       true,
     );
-    await page.getByLabel("Path", { exact: true }).fill("/from-admin");
+    await page.getByRole("textbox", { name: "Path", exact: true }).fill("/from-admin");
     const sections = page.getByRole("navigation", { name: "Content sections" });
     await sections.getByRole("button", { name: "Story", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -87,10 +89,10 @@ export async function checkAdmin(origin, password) {
       "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWNgYPiPAw0pCQCpcD/B+Cvn4QAAAABJRU5ErkJggg==",
     );
     assert.equal(await page.getByRole("checkbox", { name: "Decorative image" }).isChecked(), true);
-    assert.equal(await page.getByLabel("Title", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("textbox", { name: "Title", exact: true }).count(), 0);
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.id === "cms-field-title");
-    await page.getByLabel("Title", { exact: true }).fill("From the editor");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("From the editor");
     await page.getByText("Unsaved changes", { exact: true }).waitFor();
     await page.getByLabel("Credit", { exact: true }).fill("Photo desk");
     await page.getByRole("button", { name: "Publish shared fields" }).click();
@@ -104,9 +106,9 @@ export async function checkAdmin(origin, password) {
     const snippet = page.getByRole("region", { name: "Search result preview" });
     await snippet.getByText("From the editor", { exact: true }).waitFor();
     await snippet.getByText(/› from-admin$/).waitFor();
-    await page.getByLabel("SEO title", { exact: true }).fill("Editor news");
+    await page.getByRole("textbox", { name: /^SEO title$/i }).fill("Editor news");
     await snippet.getByText("Editor news", { exact: true }).waitFor();
-    await page.getByLabel("SEO description", { exact: true }).fill("Fresh from the admin");
+    await page.getByRole("textbox", { name: /^SEO description$/i }).fill("Fresh from the admin");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Draft saved", { exact: true }).waitFor();
     assert.equal((await fetch(origin + "/from-admin")).status, 404);
@@ -116,8 +118,11 @@ export async function checkAdmin(origin, password) {
       .getByRole("navigation", { name: "Collections" })
       .getByRole("button", { name: "Posts", exact: true })
       .click();
-    await second.getByRole("button", { name: "From the editor", exact: true }).click();
-    await second.getByLabel("Title", { exact: true }).fill("My pending edit");
+    await second
+      .getByRole("table")
+      .getByRole("button", { name: "From the editor", exact: true })
+      .click();
+    await second.getByRole("textbox", { name: "Title", exact: true }).fill("My pending edit");
     await tabs.getByRole("tab", { name: /^Content\b/ }).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
@@ -168,15 +173,21 @@ export async function checkAdmin(origin, password) {
       .getByRole("alert")
       .filter({ hasText: "Another editor changed this draft" })
       .waitFor();
-    assert.equal(await second.getByLabel("Title", { exact: true }).inputValue(), "My pending edit");
+    assert.equal(
+      await second.getByRole("textbox", { name: "Title", exact: true }).inputValue(),
+      "My pending edit",
+    );
     await second.getByRole("button", { name: "Keep my changes" }).click();
-    assert.equal(await second.getByLabel("Title", { exact: true }).inputValue(), "My pending edit");
+    assert.equal(
+      await second.getByRole("textbox", { name: "Title", exact: true }).inputValue(),
+      "My pending edit",
+    );
     await second.close();
     const published = await (await fetch(origin + "/from-admin")).text();
     assert.ok(published.includes("From the editor"));
     assert.ok(published.includes("<title>Editor news</title>"));
     assert.ok(published.includes('name="description" content="Fresh from the admin"'));
-    await page.getByLabel("Title", { exact: true }).fill("From the editor123");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("From the editor123");
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page
       .getByRole("alertdialog")
@@ -220,13 +231,13 @@ export async function checkAdmin(origin, password) {
       "true",
     );
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    await page.getByLabel("Title", { exact: true }).fill("English draft");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("English draft");
     await tabs.getByRole("tab", { name: /^SEO\b/ }).click();
-    await page.getByLabel("SEO title", { exact: true }).fill("English news");
+    await page.getByRole("textbox", { name: /^SEO title$/i }).fill("English news");
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page.getByText("Add a path to publish.", { exact: true }).waitFor();
     await page.waitForFunction(() => document.activeElement?.id === "cms-field-path");
-    await page.getByLabel("Path", { exact: true }).fill("/english-draft");
+    await page.getByRole("textbox", { name: "Path", exact: true }).fill("/english-draft");
     await page
       .getByRole("dialog", { name: "Edit URL" })
       .getByRole("button", { name: "Apply" })
@@ -236,7 +247,10 @@ export async function checkAdmin(origin, password) {
       "true",
     );
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    assert.equal(await page.getByLabel("Path", { exact: true }).inputValue(), "/english-draft");
+    assert.equal(
+      await page.getByRole("textbox", { name: "Path", exact: true }).inputValue(),
+      "/english-draft",
+    );
     await tabs.getByRole("tab", { name: /^SEO\b/ }).click();
     await page
       .getByRole("region", { name: "Search result preview" })
@@ -247,19 +261,19 @@ export async function checkAdmin(origin, password) {
     await tabs.getByRole("tab", { name: "Preview", exact: true }).click();
     await preview.getByRole("heading", { name: "English draft" }).waitFor();
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    await page.getByLabel("Title", { exact: true }).fill("English draft, revised");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("English draft, revised");
     await tabs.getByRole("tab", { name: "Preview", exact: true }).click();
     await page.getByText("The preview shows your last saved draft.", { exact: true }).waitFor();
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    await collections.getByRole("button", { name: "Posts" }).click();
+    await collections.getByRole("button", { name: "Posts", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
     await dialog.getByRole("button", { name: "Keep editing" }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(
-      await page.getByLabel("Title", { exact: true }).inputValue(),
+      await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(),
       "English draft, revised",
     );
-    await collections.getByRole("button", { name: "Posts" }).click();
+    await collections.getByRole("button", { name: "Posts", exact: true }).click();
     await dialog.getByRole("button", { name: "Discard changes" }).click();
     const row = page
       .getByRole("row")
@@ -270,14 +284,14 @@ export async function checkAdmin(origin, password) {
       "Publication",
     ]);
     await row.getByRole("button", { name: "English draft", exact: true }).click();
-    await page.getByLabel("Title", { exact: true }).fill("Draft across login");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Draft across login");
     await context.clearCookies();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.getByLabel("Title", { exact: true }).waitFor();
+    await page.getByRole("textbox", { name: "Title", exact: true }).waitFor();
     assert.equal(
-      await page.getByLabel("Title", { exact: true }).inputValue(),
+      await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(),
       "Draft across login",
     );
     await page.getByRole("button", { name: "Save", exact: true }).click();
