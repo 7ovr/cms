@@ -530,12 +530,7 @@ function Workspace({
   const site = catalog.site;
   const collection = collections[kind];
   const documents = Array.from(collection.values(), (document) => document.row);
-  const models = Object.keys(site[kind] ?? {}).filter(
-    (model) =>
-      kind !== "pages" ||
-      !site.hostPages?.includes(model) ||
-      !documents.some((row) => row.model === model),
-  );
+  const postModels = Object.keys(site.posts ?? {});
   const entry = entryId ? (collection.get(entryId)?.row ?? null) : null;
   const countOf = (target: Kind) => collections[target].size;
   function display(row: Row) {
@@ -849,30 +844,34 @@ function Workspace({
                 navigate(kind, id, locale);
               }}
             >
-              {models.length > 1 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger render={<Button disabled={busy} />}>
-                    <PlusIcon />
-                    {t("Create New")}
-                    <ChevronDownIcon />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>{t("Content model")}</DropdownMenuLabel>
-                      {models.map((model) => (
-                        <DropdownMenuItem key={model} onClick={() => create(model)}>
-                          {label(model)}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <Button disabled={busy || !models.length} onClick={() => create(models[0])}>
-                  {busy ? <Spinner /> : <PlusIcon />}
-                  {t("Create New")}
-                </Button>
-              )}
+              {kind === "posts" &&
+                (postModels.length > 1 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger render={<Button disabled={busy} />}>
+                      <PlusIcon />
+                      {t("Create post")}
+                      <ChevronDownIcon />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel>{t("Post type")}</DropdownMenuLabel>
+                        {postModels.map((model) => (
+                          <DropdownMenuItem key={model} onClick={() => create(model)}>
+                            {label(model)}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <Button
+                    disabled={busy || !postModels.length}
+                    onClick={() => create(postModels[0])}
+                  >
+                    {busy ? <Spinner /> : <PlusIcon />}
+                    {t("Create post")}
+                  </Button>
+                ))}
             </CollectionTable>
           )}
         </section>

@@ -49,6 +49,10 @@ export const polish = {
   Pages: "Strony",
   Posts: "Wpisy",
   "No pages yet": "Brak stron",
+  "Pages added through your site setup appear here.":
+    "Tutaj pojawią się strony dodane podczas konfiguracji witryny.",
+  "Create post": "Utwórz wpis",
+  "Post type": "Typ wpisu",
   "No posts yet": "Brak wpisów",
   "Search...": "Szukaj...",
   Pagination: "Stronicowanie",

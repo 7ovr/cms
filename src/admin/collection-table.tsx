@@ -325,7 +325,9 @@ export function CollectionTable({
             <EmptyDescription>
               {search
                 ? t("Try a different search term.")
-                : t("Create the first one to start editing.")}
+                : kind === "pages"
+                  ? t("Pages added through your site setup appear here.")
+                  : t("Create the first one to start editing.")}
             </EmptyDescription>
           </EmptyHeader>
           {search && (
