@@ -41,9 +41,9 @@ The host app mounts thin Next.js route handlers. Public reads return published c
 
 ## Release checkpoint
 
-As of November 30, 2026, the packed consumer and production Next.js browser checks pass. The copied training site serves CMS translations of Home and its custom 404 in English and Polish. Its sitemap also lists 20 English URLs whose content still lives in components or MDX. The copy has no CMS journal entries. Navigation accessibility labels, language option labels, and fallback branding also have sources outside the CMS.
+As of November 30, 2026, the packed consumer and production Next.js browser checks pass. The copied Tall Order kit is the real-site acceptance target. It serves Home, the custom 404, and the journal index in English and Polish. All six original journal articles are CMS entries. The estimates article has a published Polish translation with its own slug. A production browser test edits, previews, and publishes the translation and checks the English article, language links, canonical URL, sitemap, and localized journal 404.
 
-Remaining work for the training site includes migrating the inner pages and journal, wiring their previews and localized metadata, and verifying a safe Markdown rendering path for CMS-authored posts. For production, verify a fresh installation with the hosting manager's credentials, restore a database and its media together, and test credential rotation on deployment aliases. Confirm npm scope access and distribution terms before the first public release.
+The kit still has 13 English URLs outside the CMS, including six case studies. Navigation accessibility labels, language option labels, and fallback branding also have sources outside the CMS. For production, verify a fresh installation with the hosting manager's credentials, restore a database and its media together, and test credential rotation on deployment aliases. Confirm npm scope access and distribution terms before the first public release.
 
 Publish a page, leave another locale in draft, update shared content, then restore a prior translation as a draft. Inspect signed-out results after each action. Release readiness also requires a clean tarball install and a verified fresh kit setup. npm publication is a separate release action.
 
