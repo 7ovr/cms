@@ -604,7 +604,7 @@ function Workspace({
           </div>
           <nav
             aria-label={t("Collections")}
-            className="hidden min-w-0 flex-1 flex-wrap gap-1 md:flex md:flex-col"
+            className="cms-collections-nav hidden min-w-0 flex-1 flex-wrap gap-1 md:flex md:flex-col"
           >
             <p className="hidden px-2 pb-1 text-xs font-medium text-muted-foreground md:block">
               {t("Collections")}
@@ -618,7 +618,7 @@ function Workspace({
                   <div key={k}>
                     <div
                       data-active={k === kind || undefined}
-                      className="flex items-center border-l-2 border-transparent data-active:border-l-foreground data-active:bg-foreground/10"
+                      className="cms-collection-row flex items-center border-l-2 border-transparent hover:bg-foreground/5 data-active:border-l-foreground data-active:bg-foreground/10 data-active:hover:bg-foreground/15"
                     >
                       <Button
                         variant="ghost"
@@ -633,7 +633,7 @@ function Workspace({
 
                       <Button
                         size="icon-sm"
-                        className="mr-1 shrink-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
+                        className="mr-1 shrink-0"
                         variant="ghost"
                         disabled={busy}
                         aria-label={

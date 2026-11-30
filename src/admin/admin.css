@@ -255,3 +255,15 @@
 .cms-root .cms-save-status[data-loading] {
   animation: cms-loading-status 0s 180ms backwards;
 }
+
+.cms-collection-row > [data-slot="button"] {
+  background-color: transparent;
+  translate: none;
+}
+
+.cms-collections-nav [data-slot="button"]:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
