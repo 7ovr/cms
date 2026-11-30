@@ -61,19 +61,21 @@ export function PreviewPanel(props: PreviewPanelProps) {
         </StatePanel>
       )}
       {props.source && !props.loading && !props.hasDraft ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <MonitorIcon aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>{t("Nothing to preview yet")}</EmptyTitle>
-            <EmptyDescription>
-              {t("Save a {{language}} draft to see the page as visitors will.", {
-                language: props.language,
-              })}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <div className="grid min-h-[75dvh] flex-1 place-items-center p-4 xl:min-h-0">
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MonitorIcon aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>{t("Nothing to preview yet")}</EmptyTitle>
+              <EmptyDescription>
+                {t("Save the {{language}} draft to see the page as visitors will.", {
+                  language: props.language,
+                })}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </div>
       ) : props.source ? (
         <PageFrame
           key={props.source}

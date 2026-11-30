@@ -8,6 +8,7 @@ const scope = z.object({ entryId: z.uuid(), locale: z.string().min(1).nullable()
 const revision = z.number().int().nonnegative();
 const operation = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("deletePage"), entryId: z.uuid() }),
+  z.object({ operation: z.literal("deletePost"), entryId: z.uuid() }),
   z.object({
     operation: z.literal("create"),
     kind: z.enum(["pages", "posts"]),
@@ -95,8 +96,11 @@ export function createAdminHandler(
       }
       if (query.get("operation") === "upload") return json(await upload(request));
       const input = operation.parse(await request.json());
-      if (input.operation === "deletePage") {
-        await store.deletePage(input.entryId);
+      if (input.operation === "deletePage" || input.operation === "deletePost") {
+        await store.deleteEntry(
+          input.operation === "deletePage" ? "pages" : "posts",
+          input.entryId,
+        );
         return json({ refreshPending: !(await refresh({ entryId: input.entryId, locale: null })) });
       }
       if (input.operation === "create")

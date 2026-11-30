@@ -54,6 +54,11 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   assert.deepEqual((await read(path, typed)).content, { title: "A", price: 70 });
   const overlapping = openStore({ ...config, posts: { services: config.pages.services } }, url);
   t.after(() => overlapping.close());
+  const postId = await overlapping.createEntry("posts", "services");
+  await overlapping.deletePage(postId);
+  assert.ok((await overlapping.listEntries()).some((row) => row.id === postId));
+  await overlapping.deleteEntry("posts", postId);
+  assert.ok(!(await overlapping.listEntries()).some((row) => row.id === postId));
   assert.deepEqual(await read(path, { ...typed, store: overlapping, model: "posts.services" }), {
     status: 404,
   });

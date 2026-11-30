@@ -155,6 +155,21 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
     const match = await matchPath(input);
     return match.status === 307 || match.status === 308 ? match : null;
   }
+  async function deleteEntry(kind: Kind, entryId: string): Promise<void> {
+    await transaction(pool, async (client) => {
+      const key = [entryId];
+      const entry = await client.query(
+        `SELECT id FROM cms_entries e WHERE id=$1 AND kind=$5 AND ${configuredModel} FOR UPDATE`,
+        [entryId, ...models, kind],
+      );
+      if (!entry.rowCount) return;
+      await lockRoutes(client);
+      await client.query("DELETE FROM cms_route_redirects WHERE entry_id=$1", key);
+      await client.query("DELETE FROM cms_drafts WHERE entry_id=$1", key);
+      await client.query("DELETE FROM cms_history WHERE entry_id=$1", key);
+      await client.query("DELETE FROM cms_entries WHERE id=$1", key);
+    });
+  }
   return {
     site,
     matchPath,
@@ -236,21 +251,8 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       );
       return rows[0].id;
     },
-    async deletePage(entryId: string): Promise<void> {
-      await transaction(pool, async (client) => {
-        const key = [entryId];
-        const page = await client.query(
-          `SELECT id FROM cms_entries e WHERE id=$1 AND kind='pages' AND ${configuredModel} FOR UPDATE`,
-          [entryId, ...models],
-        );
-        if (!page.rowCount) return;
-        await lockRoutes(client);
-        await client.query("DELETE FROM cms_route_redirects WHERE entry_id=$1", key);
-        await client.query("DELETE FROM cms_drafts WHERE entry_id=$1", key);
-        await client.query("DELETE FROM cms_history WHERE entry_id=$1", key);
-        await client.query("DELETE FROM cms_entries WHERE id=$1", key);
-      });
-    },
+    deleteEntry,
+    deletePage: (entryId: string) => deleteEntry("pages", entryId),
     async readDraft(scope: Scope): Promise<Draft | null> {
       const { rows } = await pool.query<Draft>(
         "SELECT revision, content, path FROM cms_drafts WHERE entry_id=$1 AND scope=$2",

@@ -42,6 +42,7 @@ import {
   ChevronsUpDownIcon,
   SearchIcon,
   Trash2Icon,
+  PencilIcon,
   FileTextIcon,
   NewspaperIcon,
 } from "lucide-react";
@@ -181,7 +182,7 @@ export function CollectionTable({
               {kind === "pages" && <col className="w-1/5" />}
               <col className="w-1/4" />
               <col />
-              {kind === "pages" && <col className="w-px" />}
+              <col className="w-px" />
             </colgroup>
             <TableHeader className="bg-muted text-[0.8rem] leading-5 [&_th]:font-semibold [&_tr]:border-foreground/25">
               <TableRow>
@@ -221,11 +222,9 @@ export function CollectionTable({
                     </TableHead>
                   );
                 })}
-                {kind === "pages" && (
-                  <TableHead scope="col" className="text-right">
-                    <span className="flex h-7 items-center justify-end">{t("Actions")}</span>
-                  </TableHead>
-                )}
+                <TableHead scope="col" className="text-right">
+                  <span className="flex h-7 items-center justify-end">{t("Actions")}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -287,13 +286,27 @@ export function CollectionTable({
                     <TableCell className="text-right">
                       <StatusBadge status={row.publicationStatus}>{row.publication}</StatusBadge>
                     </TableCell>
-                    {kind === "pages" && (
-                      <TableCell className="text-right">
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="icon-sm"
+                          variant="secondary"
+                          disabled={busy}
+                          aria-label={t("Edit {{title}}", { title: row.title })}
+                          title={t("Edit {{title}}", { title: row.title })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpen(row.id);
+                          }}
+                        >
+                          <PencilIcon aria-hidden="true" />
+                        </Button>
                         <Button
                           size="icon-sm"
                           variant="destructive"
                           disabled={busy}
                           aria-label={t("Delete {{title}}", { title: row.title })}
+                          title={t("Delete {{title}}", { title: row.title })}
                           onClick={(event) => {
                             event.stopPropagation();
                             setDeleting(row);
@@ -301,8 +314,8 @@ export function CollectionTable({
                         >
                           <Trash2Icon aria-hidden="true" />
                         </Button>
-                      </TableCell>
-                    )}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -350,7 +363,9 @@ export function CollectionTable({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t(
-                "This permanently deletes the page in every language, including drafts, published versions, and redirects.",
+                kind === "pages"
+                  ? "This permanently deletes the page in every language, including drafts, published versions, and redirects."
+                  : "This permanently deletes the post in every language, including drafts, published versions, and redirects.",
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

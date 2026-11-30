@@ -44,7 +44,7 @@ export async function checkAdmin(origin, password) {
     await page.route("**/api/cms/edit?view=draft&**", (route) => route.fulfill({ status: 503 }), {
       times: 1,
     });
-    await page.getByRole("button", { name: "Create post" }).click();
+    await page.getByRole("button", { name: "Create Post" }).click();
     const failure = page.getByRole("alert").filter({ hasText: "Could not load this draft" });
     await failure.getByRole("button", { name: "Retry" }).click();
     const path = page.getByRole("textbox", { name: "Path", exact: true });

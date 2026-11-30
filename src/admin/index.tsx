@@ -802,12 +802,18 @@ function Workspace({
               onDelete={(id) =>
                 void run(async () => {
                   const result = await post<{ refreshPending: boolean }>({
-                    operation: "deletePage",
+                    operation: kind === "pages" ? "deletePage" : "deletePost",
                     entryId: id,
                   });
                   await refresh();
                   if (result.refreshPending)
-                    setError(t("Page deleted. The site cache could not be refreshed."));
+                    setError(
+                      t(
+                        kind === "pages"
+                          ? "Page deleted. The site cache could not be refreshed."
+                          : "Post deleted. The site cache could not be refreshed.",
+                      ),
+                    );
                 })
               }
               list={list}
@@ -849,7 +855,7 @@ function Workspace({
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button disabled={busy} />}>
                       <PlusIcon />
-                      {t("Create post")}
+                      {t("Create Post")}
                       <ChevronDownIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -869,7 +875,7 @@ function Workspace({
                     onClick={() => create(postModels[0])}
                   >
                     {busy ? <Spinner /> : <PlusIcon />}
-                    {t("Create post")}
+                    {t("Create Post")}
                   </Button>
                 ))}
             </CollectionTable>

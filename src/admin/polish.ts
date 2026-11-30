@@ -51,7 +51,8 @@ export const polish = {
   "No pages yet": "Brak stron",
   "Pages added through your site setup appear here.":
     "Tutaj pojawią się strony dodane podczas konfiguracji witryny.",
-  "Create post": "Utwórz wpis",
+  "Create Post": "Utwórz wpis",
+  "Edit {{title}}": "Edytuj {{title}}",
   "Post type": "Typ wpisu",
   "No posts yet": "Brak wpisów",
   "Search...": "Szukaj...",
@@ -141,6 +142,10 @@ export const polish = {
     "Strona zostanie trwale usunięta we wszystkich językach wraz ze szkicami, opublikowanymi wersjami i przekierowaniami.",
   "Page deleted. The site cache could not be refreshed.":
     "Strona została usunięta. Nie udało się odświeżyć pamięci podręcznej witryny.",
+  "This permanently deletes the post in every language, including drafts, published versions, and redirects.":
+    "Wpis zostanie trwale usunięty we wszystkich językach wraz ze szkicami, opublikowanymi wersjami i przekierowaniami.",
+  "Post deleted. The site cache could not be refreshed.":
+    "Wpis został usunięty. Nie udało się odświeżyć pamięci podręcznej witryny.",
   Apply: "Zastosuj",
   "Set the path for the {{language}} draft.":
     "Ustaw ścieżkę szkicu dla wybranej wersji językowej ({{language}}).",
@@ -235,7 +240,7 @@ export const polish = {
     "Zapisany szkic ({{language}}) w układzie witryny przed publikacją.",
   "The saved {{language}} draft combined with the shared fields.":
     "Zapisany szkic ({{language}}) z polami wspólnymi.",
-  "Save a {{language}} draft to see the page as visitors will.":
+  "Save the {{language}} draft to see the page as visitors will.":
     "Zapisz szkic ({{language}}), aby zobaczyć stronę oczami odwiedzających.",
   "Search settings for the {{language}} page.":
     "Ustawienia wyszukiwania dla wersji językowej: {{language}}.",
