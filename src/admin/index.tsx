@@ -184,6 +184,10 @@ function SignIn({
 }
 
 export interface AdminProps {
+  pageNames?:
+    | "title"
+    | "path"
+    | ((page: { model: string; path?: string; locale: string }) => string | undefined);
   defaultLanguage?: AdminLanguage;
   brand?: AdminBrand;
   previewPath?: string;
@@ -274,6 +278,7 @@ function PreferenceSelect({
 }
 function Workspace({
   brand,
+  pageNames = "title",
   previewPath,
   changeInterfaceLanguage,
 }: AdminProps & { changeInterfaceLanguage: (value: AdminLanguage) => void }) {
@@ -520,12 +525,22 @@ function Workspace({
     const document = collections[row.kind].get(row.id)!;
     const translated = document.scopes.get(locale)?.title;
     const fallback = document.fallbackTitle;
-    const pageName =
-      row.kind === "pages" && site.hostPages?.includes(row.model)
-        ? label(row.model)
-        : row.kind === "pages" && document.scopes.get(site.defaultLocale)?.path === "/"
-          ? t("Home")
-          : undefined;
+    const path = document.scopes.get(site.defaultLocale)?.path || document.scopes.get(locale)?.path;
+    let pageName;
+    if (row.kind === "pages") {
+      if (typeof pageNames === "function")
+        pageName = pageNames({
+          model: row.model,
+          path: path ?? undefined,
+          locale: entryId ? locale : uiLanguage,
+        });
+      if (!pageName) {
+        if (site.hostPages?.includes(row.model)) pageName = label(row.model);
+        else if (path === "/") pageName = t("Home");
+        else if (pageNames === "path" && path)
+          pageName = path.split("/").filter(Boolean).map(label).join(" / ");
+      }
+    }
     return {
       pageName,
       text:

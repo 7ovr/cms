@@ -86,6 +86,10 @@ Mount these files under `src/app`. Both route handlers import the same `cms` fro
 
 Export `metadata` with `robots: { index: false, follow: false }` from the admin server page or its layout. Set `<html lang>` to the resolved language in the public layout. To preview the saved draft in the site's real components, pass a host preview path to `<Admin>` and mount its server page. [Page Preview](../publishing/page-preview.md)
 
+Use `<Admin pageNames="path" />` for short page names throughout the editor. The default-language path `/services` appears as **Services** and `/work/ferrow` appears as **Work / Ferrow**. Posts use their article titles.
+
+A client wrapper can pass a `pageNames({ model, path, locale })` function for custom names. The collection uses the interface language and an open document uses its editing language. Return `undefined` to use the usual document name.
+
 Create a homepage entry, set its English path to `/`, and publish it. On the same entry, select Polish, set its path to `/`, and publish the translation. This configuration serves English at `/` and Polish at `/pl`. Each page's metadata includes its own canonical URL and the published language alternatives.
 
 A missing translation or a URL owned by a different model produces a 404. Publishing refreshes the root layout and sitemap. To serve a CMS-only sitemap, export `cms.sitemap` as the default from `app/sitemap.ts`.
