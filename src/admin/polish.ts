@@ -167,7 +167,6 @@ export const polish = {
   "Page preview": "Podgląd strony",
   "Loading preview…": "Wczytywanie podglądu…",
   "Not set": "Nie ustawiono",
-  "App-managed": "Obsługuje aplikacja",
   "Save a draft to preview it.": "Zapisz szkic, aby zobaczyć podgląd.",
   Short: "Krótki tekst",
   "Good length": "Odpowiednia długość",

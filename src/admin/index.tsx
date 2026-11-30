@@ -800,7 +800,7 @@ function Workspace({
                   translated: title.translated,
                   path:
                     row.kind === "pages" && site.hostPages?.includes(row.model)
-                      ? t("App-managed")
+                      ? ""
                       : path
                         ? publicUrl(site, locale, path, "")
                         : t("Not set"),
