@@ -254,7 +254,7 @@ export function CollectionTable({
                       )}
                     </TableCell>
                     {kind === "pages" && (
-                      <TableCell className="font-mono text-muted-foreground whitespace-normal wrap-anywhere">
+                      <TableCell className="font-mono text-xs text-muted-foreground whitespace-normal wrap-anywhere">
                         {row.path || "-"}
                       </TableCell>
                     )}
