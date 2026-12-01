@@ -9,9 +9,9 @@ import {
   PencilLineIcon,
 } from "lucide-react";
 import { label } from "@/admin/client";
-import { ImagePreview, type FieldValue } from "@/admin/content-field";
+import { ImagePreview } from "@/admin/content-field";
 import { useAdminLanguage } from "@/admin/i18n";
-import { changedContentFields } from "@/admin/merge-draft";
+import { changedContentFields, fieldValue } from "@/admin/merge-draft";
 import { StatePanel } from "@/admin/state-panel";
 import { Badge } from "@/admin/ui/badge";
 import { Button } from "@/admin/ui/button";
@@ -25,9 +25,9 @@ import {
 } from "@/admin/ui/select";
 import { Skeleton } from "@/admin/ui/skeleton";
 import type { Draft, Publication } from "@/postgres/index";
-import type { Fields } from "@/schema";
+import type { Fields, ImageValue } from "@/schema";
 
-type Value = FieldValue | null;
+type Value = unknown;
 interface FieldChange {
   key: string;
   title: string;
@@ -39,19 +39,22 @@ function HistoryValue({ value }: { value: Value }) {
   const { t } = useAdminLanguage();
   if (value == null || value === "")
     return <span className="text-muted-foreground">{t("Not set")}</span>;
-  if (typeof value !== "object") return <>{value}</>;
+  if (typeof value !== "object") return <>{String(value)}</>;
+  if (!("alt" in value && "id" in value && typeof value.id === "string"))
+    return <pre className="whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>;
+  const image = value as ImageValue;
   return (
     <div className="grid gap-1">
       <ImagePreview
-        key={value.id}
-        image={value}
+        key={image.id}
+        image={image}
         className="h-20 max-w-full object-contain object-left"
       />
-      <span className="font-mono text-xs text-muted-foreground">{value.id}</span>
+      <span className="font-mono text-xs text-muted-foreground">{image.id}</span>
       <span>
-        {t("Alt text")}: {value.alt || t("Not set")}
+        {t("Alt text")}: {image.alt || t("Not set")}
       </span>
-      {value.decorative && <span>{t("Decorative image")}</span>}
+      {image.decorative && <span>{t("Decorative image")}</span>}
     </div>
   );
 }
@@ -150,6 +153,7 @@ function FieldComparison({ change }: { change: FieldChange }) {
 
 export function PublicationHistory({
   versions,
+  pathLocked,
   draft,
   fields,
   liveRevision,
@@ -160,6 +164,7 @@ export function PublicationHistory({
   failure,
 }: {
   versions: Publication[] | null;
+  pathLocked: boolean;
   draft: Draft | null;
   fields: Fields;
   liveRevision: number | null | undefined;
@@ -174,14 +179,14 @@ export function PublicationHistory({
   const selected = versions?.find((item) => item.revision === revision) ?? versions?.[0];
   const changes: FieldChange[] =
     draft && selected
-      ? changedContentFields(draft, selected).map((key) => ({
+      ? changedContentFields(draft, selected, fields).map((key) => ({
           key: "field-" + key,
-          title: fields[key]?.label ?? t(label(key)),
-          before: draft.content[key],
-          after: selected.content[key],
+          title: fields[key]?.label ?? t(key.split(".").map(label).join(" / ")),
+          before: fieldValue(draft.content, key),
+          after: fieldValue(selected.content, key),
         }))
       : [];
-  if (draft && selected && draft.path !== selected.path)
+  if (!pathLocked && draft && selected && draft.path !== selected.path)
     changes.unshift({ key: "path", title: t("Path"), before: draft.path, after: selected.path });
   const versionName = (value: number) => t("Version {{revision}}", { revision: value });
   const dateFormat = useMemo(

@@ -62,7 +62,7 @@ function SelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -76,6 +76,7 @@ function SelectContent({
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
+        collisionAvoidance={{ side: "none", align: "shift" }}
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}

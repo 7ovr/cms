@@ -40,7 +40,7 @@ export async function checkAdmin(origin, password) {
       "auto",
     );
     assert.equal(await page.getByRole("button", { name: /^Create/i }).count(), 0);
-    await collections.getByRole("button", { name: "Posts", exact: true }).click();
+    await collections.getByRole("link", { name: "Posts", exact: true }).click();
     await page.route("**/api/cms/edit?view=draft&**", (route) => route.fulfill({ status: 503 }), {
       times: 1,
     });
@@ -69,6 +69,19 @@ export async function checkAdmin(origin, password) {
     await page.getByRole("option", { name: "Story", exact: true }).click();
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByLabel("Body", { exact: true }).fill("A field in another section");
+    const sources = page.getByRole("group", { name: "Sources", exact: true });
+    const addSource = sources.getByRole("button", { name: "Add item" });
+    for (const [index, name] of ["Interview", "Survey"].entries()) {
+      await addSource.click();
+      const row = sources.locator("details").nth(index);
+      await row.locator("summary").click();
+      await row.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    }
+    assert.ok(await addSource.isDisabled());
+    await sources.locator("details").last().getByRole("button", { name: "Move up" }).click();
+    assert.deepEqual(await sources.locator("summary").allTextContents(), ["Survey", "Interview"]);
+    await sources.locator("details").last().getByRole("button", { name: "Remove" }).click();
+    assert.deepEqual(await sources.locator("summary").allTextContents(), ["Survey"]);
     const upload = page.locator("input[type=file]");
     async function uploadImage(name, base64) {
       const response = page.waitForResponse((r) => r.url().includes("operation=upload"));
@@ -117,13 +130,14 @@ export async function checkAdmin(origin, password) {
     await second.goto(origin + "/admin");
     await second
       .getByRole("navigation", { name: "Collections" })
-      .getByRole("button", { name: "Posts", exact: true })
+      .getByRole("link", { name: "Posts", exact: true })
       .click();
     await second
       .getByRole("table")
       .getByRole("button", { name: "From the editor", exact: true })
       .click();
-    await second.getByRole("textbox", { name: "Title", exact: true }).fill("My pending edit");
+    const staleTitle = second.getByRole("textbox", { name: "Title", exact: true });
+    await staleTitle.waitFor();
     await tabs.getByRole("tab", { name: /^Content\b/ }).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
@@ -169,7 +183,7 @@ export async function checkAdmin(origin, password) {
     await page.getByRole("button", { name: "Retry Polish refresh" }).click();
     await page.getByText("Site refreshed", { exact: true }).waitFor();
     await page.unroute("**/api/cms/edit");
-    await second.keyboard.press("Control+s");
+    await staleTitle.fill("My pending edit");
     await second
       .getByRole("alert")
       .filter({ hasText: "Another editor changed this draft" })
@@ -266,7 +280,7 @@ export async function checkAdmin(origin, password) {
     await tabs.getByRole("tab", { name: "Preview", exact: true }).click();
     await page.getByText("The preview shows your last saved draft.", { exact: true }).waitFor();
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    await collections.getByRole("button", { name: "Posts", exact: true }).click();
+    await collections.getByRole("link", { name: "Posts", exact: true }).click();
     const dialog = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
     await dialog.getByRole("button", { name: "Keep editing" }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -274,7 +288,7 @@ export async function checkAdmin(origin, password) {
       await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(),
       "English draft, revised",
     );
-    await collections.getByRole("button", { name: "Posts", exact: true }).click();
+    await collections.getByRole("link", { name: "Posts", exact: true }).click();
     await dialog.getByRole("button", { name: "Discard changes" }).click();
     const row = page
       .getByRole("row")
@@ -283,6 +297,7 @@ export async function checkAdmin(origin, password) {
       "Title",
       "Languages",
       "Publication",
+      "Actions",
     ]);
     await row.getByRole("button", { name: "English draft", exact: true }).click();
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Draft across login");

@@ -8,7 +8,7 @@ export function readList(params: URLSearchParams, kind: Kind): ListLocation {
   const page = Number(params.get("page"));
   const size = Number(params.get("pageSize"));
   const sort = params.get("sort") ?? "";
-  const sortable = ["title", "languages", "publication", ...(kind === "pages" ? ["path"] : [])];
+  const sortable = ["title", "languages", kind === "pages" ? "path" : "publication"];
   return {
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     pageSize: pageSizes.includes(size) ? size : defaultList.pageSize,

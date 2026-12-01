@@ -65,7 +65,7 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
     },
     async saveDraft(request: Request, scope: Scope, expected: number, snapshot: Snapshot) {
       await auth.authorize(request, "POST");
-      return store.saveDraft(scope, expected, snapshot);
+      return store.saveDraft(scope, expected, snapshot, { lockPagePath: true });
     },
     async publish(request: Request, scope: Scope, expected: number) {
       await auth.authorize(request, "POST");
@@ -77,7 +77,7 @@ export function openEditor(config: SiteConfig, options: EditorOptions) {
     },
     async restoreDraft(request: Request, scope: Scope, expected: number, revision: number) {
       await auth.authorize(request, "POST");
-      return store.restoreDraft(scope, expected, revision);
+      return store.restoreDraft(scope, expected, revision, { lockPagePath: true });
     },
     async uploadImage(request: Request) {
       await auth.authorize(request, "POST");

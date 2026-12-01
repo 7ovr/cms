@@ -40,12 +40,14 @@ import {
   ChevronUpIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
+  EyeOffIcon,
   SearchIcon,
   Trash2Icon,
   FileTextIcon,
   NewspaperIcon,
 } from "lucide-react";
 import { Button } from "@/admin/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/admin/ui/tooltip";
 import { useAdminLanguage } from "@/admin/i18n";
 import { label, languageName, type Kind } from "@/admin/client";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/admin/ui/table";
@@ -73,6 +75,7 @@ interface DocumentItem {
   publication: string;
   publicationStatus: ReturnType<typeof publicationSummary>["label"];
   languages: { code: string; name: string }[];
+  liveTranslations: { code: string; name: string; revision: number }[];
 }
 function languageHue(code: string) {
   const [language] = code.toLowerCase().split("-");
@@ -82,7 +85,7 @@ function languageHue(code: string) {
   for (const character of code.toLowerCase()) hash = (hash * 31 + character.charCodeAt(0)) % 360;
   return 215 + ((hash * 47) % 65);
 }
-const columns: ColumnDef<DocumentItem>[] = [
+const pageColumns: ColumnDef<DocumentItem>[] = [
   { accessorKey: "title" },
   { accessorKey: "model" },
   { accessorKey: "path" },
@@ -91,14 +94,15 @@ const columns: ColumnDef<DocumentItem>[] = [
     accessorFn: (item) =>
       item.languages.map(({ name, code }) => name + " (" + code + ")").join(", "),
   },
-  { accessorKey: "publication" },
 ];
+const postColumns: ColumnDef<DocumentItem>[] = [...pageColumns, { accessorKey: "publication" }];
 export function CollectionTable({
   data,
   kind,
   locale,
   onOpen,
   onDelete,
+  onUnpublish,
   busy,
   children,
   list,
@@ -109,6 +113,7 @@ export function CollectionTable({
   locale: string;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  onUnpublish: (id: string, locale: string, revision: number) => void;
   busy: boolean;
   children: ReactNode;
   list: ListLocation;
@@ -116,6 +121,10 @@ export function CollectionTable({
 }) {
   const { t, uiLanguage } = useAdminLanguage();
   const [deleting, setDeleting] = useState<DocumentItem | null>(null);
+  const [unpublishing, setUnpublishing] = useState<{ row: DocumentItem; code: string } | null>(
+    null,
+  );
+  const target = unpublishing?.row.liveTranslations.find(({ code }) => code === unpublishing.code);
   const search = list.q;
   const setSearch = (q: string) => onChange({ ...list, q, page: 1 }, true);
   const sorting = list.sort
@@ -123,7 +132,7 @@ export function CollectionTable({
     : [];
   const table = useReactTable({
     data,
-    columns,
+    columns: kind === "pages" ? pageColumns : postColumns,
     getRowId: (row) => row.id,
     state: {
       globalFilter: search.trim(),
@@ -170,13 +179,20 @@ export function CollectionTable({
       </div>
       {table.getRowModel().rows.length ? (
         <div className="min-w-0 border-y">
-          <Table className="[&_td]:px-3 [&_td]:py-3 [&_th]:px-3">
+          <Table
+            data-collection={kind}
+            className="cms-document-table [&_td]:px-3 [&_td]:py-3 [&_th]:px-3"
+          >
             <colgroup>
-              <col className={kind === "pages" ? "w-2/5" : "w-1/2"} />
-              {kind === "pages" && <col className="w-1/5" />}
+              <col className="w-1/2" />
+              {kind === "pages" && <col className="w-1/4" />}
               <col className="w-1/4" />
-              <col />
-              {kind === "posts" && <col className="w-px" />}
+              {kind === "posts" && (
+                <>
+                  <col />
+                  <col className="w-px" />
+                </>
+              )}
             </colgroup>
             <TableHeader className="bg-muted text-[0.8rem] leading-5 [&_th]:font-semibold [&_tr]:border-foreground/25">
               <TableRow>
@@ -206,7 +222,7 @@ export function CollectionTable({
                         size="sm"
                         className={cn(
                           "flex w-fit px-0 leading-5 font-semibold",
-                          column.id === "publication" && "ml-auto",
+                          column.id === "publication" && "ml-auto md:mr-6",
                         )}
                         onClick={column.getToggleSortingHandler()}
                       >
@@ -234,7 +250,7 @@ export function CollectionTable({
                     <TableCell className="whitespace-normal">
                       <Button
                         variant="link"
-                        className="h-auto max-w-full px-0 text-left font-medium wrap-anywhere whitespace-normal text-foreground"
+                        className="h-auto max-w-full justify-start px-0 text-left font-medium whitespace-normal text-foreground hover:no-underline"
                         onClick={(event) => {
                           event.stopPropagation();
                           onOpen(row.id);
@@ -254,8 +270,19 @@ export function CollectionTable({
                       )}
                     </TableCell>
                     {kind === "pages" && (
-                      <TableCell className="font-mono text-xs text-muted-foreground whitespace-normal wrap-anywhere">
-                        {row.path || "-"}
+                      <TableCell className="font-mono text-sm text-muted-foreground whitespace-normal wrap-anywhere">
+                        {row.path
+                          ? row.path.split("/").map((part, index) => (
+                              <span key={index}>
+                                {index > 0 && (
+                                  <>
+                                    /<wbr />
+                                  </>
+                                )}
+                                {part}
+                              </span>
+                            ))
+                          : "-"}
                       </TableCell>
                     )}
                     <TableCell>
@@ -279,24 +306,50 @@ export function CollectionTable({
                         <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <StatusBadge status={row.publicationStatus}>{row.publication}</StatusBadge>
-                    </TableCell>
                     {kind === "posts" && (
                       <TableCell className="text-right">
-                        <Button
-                          size="icon-sm"
-                          variant="destructive"
-                          disabled={busy}
-                          aria-label={t("Delete {{title}}", { title: row.title })}
-                          title={t("Delete {{title}}", { title: row.title })}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setDeleting(row);
-                          }}
-                        >
-                          <Trash2Icon aria-hidden="true" />
-                        </Button>
+                        <StatusBadge status={row.publicationStatus} className="md:mr-6">
+                          {row.publication}
+                        </StatusBadge>
+                      </TableCell>
+                    )}
+                    {kind === "posts" && (
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {row.liveTranslations.length > 0 && (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <Button size="icon-sm" variant="destructive" disabled={busy} />
+                                }
+                                aria-label={t("Unpublish {{title}}", { title: row.title })}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  const first =
+                                    row.liveTranslations.find((item) => item.code === locale) ??
+                                    row.liveTranslations[0];
+                                  setUnpublishing({ row, code: first.code });
+                                }}
+                              >
+                                <EyeOffIcon aria-hidden="true" />
+                              </TooltipTrigger>
+                              <TooltipContent>{t("Unpublish")}</TooltipContent>
+                            </Tooltip>
+                          )}
+                          <Button
+                            size="icon-sm"
+                            variant="destructive"
+                            disabled={busy}
+                            aria-label={t("Delete {{title}}", { title: row.title })}
+                            title={t("Delete {{title}}", { title: row.title })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setDeleting(row);
+                            }}
+                          >
+                            <Trash2Icon aria-hidden="true" />
+                          </Button>
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -346,9 +399,7 @@ export function CollectionTable({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t(
-                kind === "pages"
-                  ? "This permanently deletes the page in every language, including drafts, published versions, and redirects."
-                  : "This permanently deletes the post in every language, including drafts, published versions, and redirects.",
+                "This moves every translation to Trash and takes the post offline. You can restore its drafts and history.",
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -366,8 +417,62 @@ export function CollectionTable({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog
+        open={Boolean(unpublishing)}
+        onOpenChange={(open) => {
+          if (!open) setUnpublishing(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("Unpublish {{title}}?", { title: unpublishing?.row.title ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Unpublish the {{language}} translation? Its draft and history will be kept.", {
+                language: target?.name ?? "",
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {unpublishing && unpublishing.row.liveTranslations.length > 1 && (
+            <Select
+              value={unpublishing.code}
+              onValueChange={(code) => {
+                if (code) setUnpublishing({ ...unpublishing, code });
+              }}
+            >
+              <SelectTrigger aria-label={t("Language")}>
+                <SelectValue>{target?.name}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {unpublishing.row.liveTranslations.map((item) => (
+                    <SelectItem key={item.code} value={item.code}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy || !target}
+              onClick={() => {
+                if (unpublishing && target)
+                  onUnpublish(unpublishing.row.id, target.code, target.revision);
+                setUnpublishing(null);
+              }}
+            >
+              {t("Unpublish")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {data.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm leading-5 font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm leading-5 font-medium text-muted-foreground tabular-nums">
           <label className="flex items-center gap-2">
             {t("Rows per page")}
             <Select
@@ -376,7 +481,7 @@ export function CollectionTable({
                 if (size !== null) onChange({ ...list, pageSize: size, page: 1 });
               }}
             >
-              <SelectTrigger aria-label={t("Rows per page")} className="w-16 py-0 tabular-nums">
+              <SelectTrigger aria-label={t("Rows per page")} className="w-16 py-0 text-foreground">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -400,10 +505,7 @@ export function CollectionTable({
                   onClick={() => onChange({ ...list, page: list.page - 1 })}
                 />
               </PaginationItem>
-              <PaginationItem
-                aria-live="polite"
-                className="px-1 text-center whitespace-nowrap text-muted-foreground tabular-nums"
-              >
+              <PaginationItem aria-live="polite" className="px-1 text-center whitespace-nowrap">
                 {t("Page {{page}} of {{total}}", {
                   page: table.getState().pagination.pageIndex + 1,
                   total: pageCount,

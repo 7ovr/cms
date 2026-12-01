@@ -20,7 +20,7 @@ import {
   lengthVerdict,
   searchSnippet,
   type LengthVerdict,
-  type SeoFieldName,
+  type SeoTextFieldName,
   type SnippetInput,
 } from "@/admin/seo";
 
@@ -28,7 +28,7 @@ const verdictTone: Record<LengthVerdict, string> = {
   empty: "[&_[data-slot=progress-indicator]]:bg-muted-foreground/30",
   short: "[&_[data-slot=progress-indicator]]:bg-warning",
   good: "[&_[data-slot=progress-indicator]]:bg-success",
-  long: "[&_[data-slot=progress-indicator]]:bg-destructive",
+  long: "[&_[data-slot=progress-indicator]]:bg-warning",
 };
 
 type CheckTone = "done" | "warn" | "todo";
@@ -45,7 +45,7 @@ const checkTone: Record<CheckTone, string> = {
   todo: "text-muted-foreground",
 };
 
-function LengthMeter({ name, value }: { name: SeoFieldName; value: string }) {
+function LengthMeter({ name, value }: { name: SeoTextFieldName; value: string }) {
   const { t } = useAdminLanguage();
   const guide = lengthGuides[name];
   const verdict = lengthVerdict(value, guide);
@@ -88,23 +88,27 @@ function SiteFavicon({ origin }: { origin: string }) {
 interface SeoSectionProps extends SnippetInput {
   status: ReactNode;
   fields: Fields;
-  names: readonly SeoFieldName[];
+  names: readonly SeoTextFieldName[];
+  imageField: ReactNode;
   errors: Readonly<Record<string, string>>;
   disabled: boolean;
   loading: boolean;
-  onChange: (name: SeoFieldName, value: string) => void;
+  onChange: (name: SeoTextFieldName, value: string) => void;
   onEditPath?: () => void;
+  showPath: boolean;
 }
 
 export function SeoSection({
   status,
   names,
+  imageField,
   fields,
   errors,
   disabled,
   loading,
   onChange,
   onEditPath,
+  showPath,
   ...snippetInput
 }: SeoSectionProps) {
   const { t, uiLanguage } = useAdminLanguage();
@@ -127,7 +131,7 @@ export function SeoSection({
         : t("{{count}} characters / Suggested {{min}}–{{max}}", { count: value.length, ...guide });
     return {
       key: String(name),
-      title: t(name === "seoTitle" ? "SEO title" : "SEO description"),
+      title: t(name === "seoTitle" ? "SEO Title" : "SEO Description"),
       text: fallback
         ? t("Using the page title. {{details}}", { details: description })
         : description,
@@ -135,13 +139,13 @@ export function SeoSection({
       edit: () => document.getElementById(fieldId(name))?.focus(),
     };
   });
-  if (onEditPath)
+  if (showPath)
     checks.push({
       key: "path",
       title: t("Page URL"),
       text: snippetInput.path ? new URL(snippet.url).pathname : t("Set a URL to publish"),
       tone: snippetInput.path ? "done" : "todo",
-      edit: onEditPath,
+      edit: () => onEditPath?.(),
     });
   return (
     <div className="grid min-h-full min-w-0 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
@@ -206,7 +210,7 @@ export function SeoSection({
                   error={errors.seoDescription}
                   description={
                     fields.seoDescription.help ??
-                    t("Aim for {{min}} to {{max}} characters that summarize the page.", {
+                    t("Summarize the page in `{{min}}–{{max}}` characters.", {
                       ...lengthGuides.seoDescription,
                     })
                   }
@@ -239,6 +243,7 @@ export function SeoSection({
                   />
                 </FieldShell>
               )}
+              {imageField}
             </FieldGroup>
           </fieldset>
         </div>
@@ -297,9 +302,9 @@ export function SeoSection({
                       <Button
                         variant="ghost"
                         id={check.key === "path" ? "cms-edit-page-url" : undefined}
-                        aria-haspopup={check.key === "path" ? "dialog" : undefined}
+                        aria-haspopup={check.key === "path" && onEditPath ? "dialog" : undefined}
                         onClick={check.edit}
-                        disabled={disabled}
+                        disabled={disabled || (check.key === "path" && !onEditPath)}
                         className="h-auto w-full justify-start gap-3 px-4 py-3 text-left whitespace-normal"
                       >
                         <Icon
@@ -315,7 +320,9 @@ export function SeoSection({
                             {check.text}
                           </span>
                         </span>
-                        <ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
+                        {(check.key !== "path" || onEditPath) && (
+                          <ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
+                        )}
                       </Button>
                     </li>
                   );

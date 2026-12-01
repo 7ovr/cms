@@ -96,8 +96,15 @@ export async function uploadImage(
   const id = randomUUID();
   const pathname = "cms/media/" + id + ".webp";
   await pool.query(
-    "INSERT INTO cms_media(id,pathname,width,height,bytes) VALUES ($1,$2,$3,$4,$5)",
-    [id, pathname, info.width, info.height, data.length],
+    "INSERT INTO cms_media(id,pathname,width,height,bytes,filename) VALUES ($1,$2,$3,$4,$5,$6)",
+    [
+      id,
+      pathname,
+      info.width,
+      info.height,
+      data.length,
+      new URL(request.url).searchParams.get("filename")?.slice(0, 255).replaceAll("\0", "") || null,
+    ],
   );
   const url = await storage.put(id, data);
   await pool.query("UPDATE cms_media SET url=$2 WHERE id=$1", [id, url]);

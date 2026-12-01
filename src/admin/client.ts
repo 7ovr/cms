@@ -48,6 +48,7 @@ export function post<T>(body: unknown, url = endpoint) {
 const fieldLabels: Record<string, string> = {
   seoTitle: "SEO title",
   seoDescription: "SEO description",
+  seoImage: "SEO image",
 };
 export function label(key: string) {
   if (Object.hasOwn(fieldLabels, key)) return fieldLabels[key];

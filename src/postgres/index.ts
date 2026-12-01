@@ -7,14 +7,14 @@ import {
   type SiteConfig,
   type Fields,
   type ContentValues,
-  type ImageValue,
+  type ContentObject,
 } from "@/schema";
 import { assertRoutesReconciled, lockRoutes, reconcileRoutes } from "@/postgres/routes";
 import { connect, transaction } from "@/postgres/connection";
 export { migrate } from "@/postgres/migrate";
 
 type Kind = "pages" | "posts";
-type Content = Record<string, string | number | ImageValue>;
+type Content = ContentObject;
 export interface Scope {
   entryId: string;
   locale: string | null;
@@ -74,13 +74,14 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       fields: ReturnType<typeof fieldsFor>,
       draft: Draft | undefined,
       hostPage: boolean,
+      kind: Kind,
     ) => Promise<T>,
   ) {
     const key = scopeKey(scope);
     return transaction(pool, async (client) => {
       const entry = (
         await client.query<{ kind: Kind; model: string; hostPage: boolean }>(
-          'SELECT kind, model, host_page AS "hostPage" FROM cms_entries WHERE id=$1 FOR UPDATE',
+          'SELECT kind, model, host_page AS "hostPage" FROM cms_entries WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',
           [scope.entryId],
         )
       ).rows[0];
@@ -97,7 +98,14 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
         )
       ).rows[0];
       if ((draft?.revision ?? 0) !== expected) throw new RevisionConflict();
-      return operation(client, key, fieldsFor(entry.kind, entry.model), draft, entry.hostPage);
+      return operation(
+        client,
+        key,
+        fieldsFor(entry.kind, entry.model),
+        draft,
+        entry.hostPage,
+        entry.kind,
+      );
     });
   }
 
@@ -111,7 +119,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
        JOIN ${source} h ON (h.entry_id,h.scope)=(d.entry_id,d.scope) ${revision}
        LEFT JOIN cms_drafts sd ON sd.entry_id=d.entry_id AND sd.scope=''
        LEFT JOIN ${source} s ON (s.entry_id,s.scope)=(sd.entry_id,sd.scope) ${sharedRevision}
-       WHERE d.entry_id=$1 AND d.scope=$5 AND ${configuredModel}`,
+       WHERE d.entry_id=$1 AND d.scope=$5 AND e.deleted_at IS NULL AND ${configuredModel}`,
       [scope.entryId, ...models, scopeKey(scope)[1]],
     );
     return rows[0] ?? null;
@@ -190,7 +198,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
           `SELECT e.id,e.kind,e.model,d.scope,d.path,coalesce(nullif(d.content->>'title',''),d.path) AS title,
         d.revision,d.live_revision AS "liveRevision" FROM cms_entries e LEFT JOIN cms_drafts d
         ON e.id=d.entry_id AND (d.scope='' OR d.scope=ANY($1::text[]))
-        WHERE ${configuredModel} ORDER BY e.kind,e.model,e.id,d.scope`,
+        WHERE e.deleted_at IS NULL AND ${configuredModel} ORDER BY e.kind,e.model,e.id,d.scope`,
           [config.locales, ...models],
         )
       ).rows;
@@ -252,10 +260,54 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       return rows[0].id;
     },
     deleteEntry,
+    async trashPost(entryId: string) {
+      await transaction(pool, async (client) => {
+        const entry = await client.query(
+          "SELECT id FROM cms_entries WHERE id=$1 AND kind='posts' AND model=ANY($2::text[]) AND deleted_at IS NULL FOR UPDATE",
+          [entryId, models[1]],
+        );
+        if (!entry.rowCount) return;
+        await lockRoutes(client);
+        await client.query("DELETE FROM cms_route_redirects WHERE entry_id=$1", [entryId]);
+        await client.query(
+          "UPDATE cms_drafts SET revision=revision+1, live_revision=NULL, public_path=NULL WHERE entry_id=$1",
+          [entryId],
+        );
+        await client.query("UPDATE cms_entries SET deleted_at=now() WHERE id=$1", [entryId]);
+      });
+    },
+    async listTrashedPosts(locale: string, offset: number) {
+      return (
+        await pool.query<{ id: string; title: string }>(
+          `SELECT e.id, coalesce((
+        SELECT coalesce(nullif(d.content->>'title',''),nullif(d.path,'')) FROM cms_drafts d
+        WHERE d.entry_id=e.id AND coalesce(nullif(d.content->>'title',''),nullif(d.path,'')) IS NOT NULL
+        ORDER BY (d.scope=$1) DESC,(d.scope=$2) DESC,d.scope LIMIT 1
+      ),e.model) AS title FROM cms_entries e WHERE e.kind='posts' AND e.model=ANY($3::text[])
+      AND e.deleted_at IS NOT NULL ORDER BY e.deleted_at DESC,e.id LIMIT 25 OFFSET $4`,
+          [locale, config.defaultLocale, models[1], offset],
+        )
+      ).rows;
+    },
+    async recoverPost(entryId: string) {
+      await pool.query(
+        "UPDATE cms_entries SET deleted_at=NULL WHERE id=$1 AND kind='posts' AND model=ANY($2::text[]) AND deleted_at IS NOT NULL",
+        [entryId, models[1]],
+      );
+    },
+    async listMedia(offset: number) {
+      return (
+        await pool.query<Media & { filename: string | null }>(
+          `SELECT id,url,width,height,bytes,coalesce(filename, CASE WHEN pathname LIKE '/%' THEN regexp_replace(pathname,'^.*/','') END) AS filename
+           FROM cms_media WHERE url IS NOT NULL ORDER BY created_at DESC,id LIMIT 25 OFFSET $1`,
+          [offset],
+        )
+      ).rows;
+    },
     deletePage: (entryId: string) => deleteEntry("pages", entryId),
     async readDraft(scope: Scope): Promise<Draft | null> {
       const { rows } = await pool.query<Draft>(
-        "SELECT revision, content, path FROM cms_drafts WHERE entry_id=$1 AND scope=$2",
+        "SELECT revision, content, path FROM cms_drafts JOIN cms_entries ON id=entry_id WHERE entry_id=$1 AND scope=$2 AND deleted_at IS NULL",
         scopeKey(scope),
       );
       return rows[0] ?? null;
@@ -264,46 +316,53 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       const row = await document(scope, false);
       return row ? { content: row.content, path: row.path } : null;
     },
-    saveDraft(scope: Scope, expected: number, snapshot: Snapshot) {
-      return withLockedDraft(scope, expected, async (client, key, fields, _draft, hostPage) => {
-        if (hostPage && snapshot.path !== null)
-          throw new Error("Invalid path for a host-rendered page");
-        validateContent(
-          fields,
-          scope.locale === null ? "shared" : "localized",
-          snapshot.content,
-          "draft",
-        );
-        if (scope.locale === null && snapshot.path !== null)
-          throw new Error("Shared fields cannot have a path");
-        if (snapshot.path !== null && typeof snapshot.path !== "string")
-          throw new Error("Invalid draft path");
-        await client.query(
-          `INSERT INTO cms_drafts(entry_id,scope,revision,content,path) VALUES ($1,$2,$3,$4,$5)
+    saveDraft(
+      scope: Scope,
+      expected: number,
+      snapshot: Snapshot,
+      options?: { lockPagePath: boolean },
+    ) {
+      return withLockedDraft(
+        scope,
+        expected,
+        async (client, key, fields, draft, hostPage, kind) => {
+          if (options?.lockPagePath && kind === "pages" && snapshot.path !== (draft?.path ?? null))
+            throw new Error("Invalid path change for a developer-managed page");
+          if (hostPage && snapshot.path !== null)
+            throw new Error("Invalid path for a host-rendered page");
+          validateContent(
+            fields,
+            scope.locale === null ? "shared" : "localized",
+            snapshot.content,
+            "draft",
+          );
+          if (scope.locale === null && snapshot.path !== null)
+            throw new Error("Shared fields cannot have a path");
+          if (snapshot.path !== null && typeof snapshot.path !== "string")
+            throw new Error("Invalid draft path");
+          await client.query(
+            `INSERT INTO cms_drafts(entry_id,scope,revision,content,path) VALUES ($1,$2,$3,$4,$5)
           ON CONFLICT(entry_id,scope) DO UPDATE SET revision=excluded.revision, content=excluded.content, path=excluded.path`,
-          [...key, expected + 1, snapshot.content, snapshot.path],
-        );
-        return expected + 1;
-      });
+            [...key, expected + 1, snapshot.content, snapshot.path],
+          );
+          return expected + 1;
+        },
+      );
     },
     publish(scope: Scope, expected: number) {
       return withLockedDraft(scope, expected, async (client, key, fields, draft, hostPage) => {
         await lockRoutes(client);
         if (!draft) throw new Error("Missing draft");
+        const imageIds = new Set<string>();
         validateContent(
           fields,
           scope.locale === null ? "shared" : "localized",
           draft.content,
           "publish",
+          (id) => imageIds.add(id.toLowerCase()),
         );
         let publicPath: string | null = null;
-        const ids = Array.from(
-          new Set(
-            Object.values(draft.content)
-              .filter((value): value is ImageValue => typeof value === "object" && value !== null)
-              .map((image) => image.id.toLowerCase()),
-          ),
-        );
+        const ids = Array.from(imageIds);
         if (ids.length) {
           const result = await client.query(
             "SELECT id FROM cms_media WHERE id=ANY($1::uuid[]) AND url IS NOT NULL",
@@ -405,27 +464,41 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
         )
       ).rows;
     },
-    restoreDraft(scope: Scope, expected: number, publication: number) {
-      return withLockedDraft(scope, expected, async (client, key, fields) => {
-        const snapshot = (
-          await client.query<Snapshot>(
-            "SELECT content,path FROM cms_history WHERE entry_id=$1 AND scope=$2 AND revision=$3",
-            [...key, publication],
-          )
-        ).rows[0];
-        if (!snapshot) throw new Error("Unknown publication");
-        validateContent(
-          fields,
-          scope.locale === null ? "shared" : "localized",
-          snapshot.content,
-          "draft",
-        );
-        await client.query(
-          "UPDATE cms_drafts SET content=$3,path=$4,revision=$5 WHERE entry_id=$1 AND scope=$2",
-          [...key, snapshot.content, snapshot.path, expected + 1],
-        );
-        return expected + 1;
-      });
+    restoreDraft(
+      scope: Scope,
+      expected: number,
+      publication: number,
+      options?: { lockPagePath: boolean },
+    ) {
+      return withLockedDraft(
+        scope,
+        expected,
+        async (client, key, fields, draft, _hostPage, kind) => {
+          const snapshot = (
+            await client.query<Snapshot>(
+              "SELECT content,path FROM cms_history WHERE entry_id=$1 AND scope=$2 AND revision=$3",
+              [...key, publication],
+            )
+          ).rows[0];
+          if (!snapshot) throw new Error("Unknown publication");
+          validateContent(
+            fields,
+            scope.locale === null ? "shared" : "localized",
+            snapshot.content,
+            "draft",
+          );
+          await client.query(
+            "UPDATE cms_drafts SET content=$3,path=$4,revision=$5 WHERE entry_id=$1 AND scope=$2",
+            [
+              ...key,
+              snapshot.content,
+              options?.lockPagePath && kind === "pages" ? (draft?.path ?? null) : snapshot.path,
+              expected + 1,
+            ],
+          );
+          return expected + 1;
+        },
+      );
     },
   };
 }

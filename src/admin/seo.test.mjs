@@ -11,19 +11,22 @@ import {
 
 const site = { defaultLocale: "pl" };
 
-test("finds only localized optional SEO text fields", () => {
+test("groups localized SEO images and optional SEO text fields in the SEO tab", () => {
   assert.deepEqual(
     seoFields({
       title: { type: "text", localized: true },
       seoTitle: { type: "text", localized: true },
       seoDescription: { type: "text", localized: true },
+      seoImage: { type: "image", localized: true },
+      heroImage: { type: "image", localized: true },
     }),
-    ["seoTitle", "seoDescription"],
+    ["seoTitle", "seoDescription", "seoImage"],
   );
   assert.deepEqual(
     seoFields({
       seoTitle: { type: "text" },
       seoDescription: { type: "text", localized: true, required: true },
+      seoImage: { type: "image", localized: false },
     }),
     [],
   );

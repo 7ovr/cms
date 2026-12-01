@@ -200,7 +200,15 @@ test(
     scope.entryId = await store.createEntry("pages", "home");
     const path = "/home-" + scope.entryId;
     const draft = (id, alt) => ({ path, content: { cover: { id, alt } } });
-    await editor.saveDraft(post(second), scope, 0, draft(randomUUID(), "Okładka"));
+    await assert.rejects(
+      editor.saveDraft(post(second), scope, 0, draft(original, "Cover")),
+      /Invalid path change/,
+    );
+    await store.saveDraft(scope, 0, draft(randomUUID(), "Okładka"));
+    await assert.rejects(
+      editor.saveDraft(post(second), scope, 1, { ...draft(original, "Cover"), path: "/changed" }),
+      /Invalid path change/,
+    );
     await assert.rejects(editor.publish(post(second), scope, 1), /incomplete image/);
     await editor.saveDraft(post(second), scope, 1, draft(original, ""));
     await assert.rejects(editor.publish(post(second), scope, 2), /alt text/);
@@ -216,11 +224,12 @@ test(
     assert.equal(await store.readPublished(scope), null);
     await editor.publish(post(second), scope, 3);
     const en = { ...scope, locale: "en" };
-    await editor.saveDraft(post(second), en, 0, draft(original, "Cover"));
+    await store.saveDraft(en, 0, draft(original, "Cover"));
     await editor.publish(post(second), en, 1);
-    await editor.saveDraft(post(second), scope, 4, draft(replacement, "Nowa okładka"));
+    await store.saveDraft(scope, 4, { ...draft(replacement, "Nowa okładka"), path: path + "-new" });
     await editor.publish(post(second), scope, 5);
     await editor.restoreDraft(post(second), scope, 6, 4);
+    assert.equal((await editor.readDraft(get(second), scope)).path, path + "-new");
     assert.equal((await editor.readDraft(get(second), scope)).content.cover.id, original);
     assert.equal((await store.readPublished(scope)).content.cover.id, replacement);
     await editor.publish(post(second), scope, 7);

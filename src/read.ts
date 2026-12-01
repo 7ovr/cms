@@ -58,7 +58,7 @@ export function read(path: string, options: ReadOptions & { model?: never }): Pr
 export function read(
   path: string,
   options: ReadOptions & { store: PublishedStore & { site?: SiteConfig }; model?: string },
-) {
+): Promise<Exclude<Result, { status: 200 }> | Publication<unknown>> {
   return readPath(path, options);
 }
 

@@ -25,7 +25,7 @@ import type { ImageValue } from "@/schema";
 type Device = "desktop" | "mobile";
 
 const devices: { value: Device; name: string; Icon: typeof MonitorIcon }[] = [
-  { value: "desktop", name: "Desktop", Icon: MonitorIcon },
+  { value: "desktop", name: "Fit to width", Icon: MonitorIcon },
   { value: "mobile", name: "Mobile", Icon: SmartphoneIcon },
 ];
 
@@ -108,9 +108,9 @@ function PageFrame({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/30">
       <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+        <div className="flex min-w-0 basis-full items-center gap-2 rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:flex-1">
           <LockIcon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate" title={publicUrl}>
+          <span className="min-w-0 wrap-anywhere" title={publicUrl}>
             {publicUrl}
           </span>
           <StatusBadge status="Draft" className="ml-auto" />
@@ -239,8 +239,10 @@ function SnapshotValue({ name, value }: { name: string; value: unknown }) {
     <>
       <dt className="text-sm text-muted-foreground">{label(name)}</dt>
       <dd className="text-sm whitespace-pre-wrap">
-        {typeof value === "object" && value !== null ? (
+        {typeof value === "object" && value !== null && "alt" in value && "id" in value ? (
           <ImagePreview image={value as ImageValue} />
+        ) : typeof value === "object" ? (
+          JSON.stringify(value, null, 2)
         ) : (
           String(value)
         )}

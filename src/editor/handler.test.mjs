@@ -2,6 +2,31 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAdminHandler } from "../../dist/editor/handler.js";
 
+test("the editor catalog includes nested definitions and row options", async () => {
+  const project = {
+    facts: {
+      type: "group",
+      localized: true,
+      fields: { client: { type: "text", label: "Client" } },
+    },
+    faq: {
+      type: "array",
+      minRows: 1,
+      maxRows: 4,
+      rowLabel: "question",
+      fields: { question: { type: "text", required: true } },
+    },
+  };
+  const handler = createAdminHandler(
+    { locales: ["en"], defaultLocale: "en", pages: { project } },
+    { listEntries: async () => [] },
+    async () => {},
+  );
+  const response = await handler(new Request("https://studio.example/api/cms/edit"));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).site.pages.project, project);
+});
+
 test("a refresh retry keeps the committed revision and never republishes", async (t) => {
   const logs = t.mock.method(console, "error", () => {});
   let publications = 0;

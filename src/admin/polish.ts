@@ -1,4 +1,48 @@
 export const polish = {
+  "Enter a web address, a site path, or a fragment.":
+    "Wpisz adres internetowy, ścieżkę strony lub odnośnik z #.",
+  Trash: "Kosz",
+  Close: "Zamknij",
+  "Image library": "Biblioteka obrazów",
+  "Loading available images.": "Wczytywanie dostępnych obrazów.",
+  "Loading deleted posts.": "Wczytywanie usuniętych wpisów.",
+  "No images yet": "Brak obrazów",
+  "Trash is empty": "Kosz jest pusty",
+  "Uploaded images will appear here.": "Tutaj pojawią się przesłane obrazy.",
+  "Deleted posts will appear here.": "Tutaj pojawią się usunięte wpisy.",
+  "Image {{id}}": "Obraz {{id}}",
+  "Could not load library": "Nie udało się wykonać operacji",
+  "Select an image to use in this field.": "Wybierz obraz do tego pola.",
+  "Restore a post to drafts in every language. Publish it when ready.":
+    "Przywróć wersje robocze wpisu we wszystkich językach. Możesz je później opublikować.",
+  "This moves every translation to Trash and takes the post offline. You can restore its drafts and history.":
+    "Wszystkie tłumaczenia trafią do kosza i znikną z witryny. Możesz przywrócić wersje robocze wraz z historią.",
+  "Post moved to Trash. The site cache could not be refreshed.":
+    "Przeniesiono wpis do kosza. Nie udało się odświeżyć pamięci podręcznej witryny.",
+  "Insert table": "Wstaw tabelę",
+  Blockquote: "Cytat",
+  "Fit to width": "Dopasuj do szerokości",
+  "Choose an option": "Wybierz opcję",
+  "Clear selection": "Wyczyść wybór",
+  "Clear {{field}}": "Wyczyść pole {{field}}",
+  "Choose a date": "Wybierz datę",
+  "Link URL": "Adres linku",
+  "Markdown formatting": "Formatowanie Markdown",
+  "Section heading": "Nagłówek sekcji",
+  Bold: "Pogrubienie",
+  Italic: "Kursywa",
+  "Bulleted list": "Lista punktowana",
+  "Insert link": "Wstaw link",
+  "After publishing, open this page at": "Po publikacji znajdziesz stronę pod adresem",
+  "Enter a path to see the public address.": "Wpisz ścieżkę, aby zobaczyć publiczny adres.",
+  "Unpublish {{title}}": "Wycofaj publikację: {{title}}",
+  "Unpublish {{title}}?": "Wycofać publikację „{{title}}”?",
+  "Translation unpublished. The site cache could not be refreshed.":
+    "Wycofano publikację tłumaczenia. Nie udało się odświeżyć pamięci podręcznej witryny.",
+  "Move up": "Przesuń w górę",
+  "Move down": "Przesuń w dół",
+  "Check the number of items.": "Sprawdź liczbę elementów.",
+  "Add item": "Dodaj element",
   Publication: "Publikacja",
   "Unpublished changes": "Nieopublikowane zmiany",
   "{{live}} of {{total}} live": "Opublikowano {{live}} z {{total}}",
@@ -63,7 +107,8 @@ export const polish = {
   Required: "Wymagane",
   "Image unavailable": "Obraz niedostępny",
   "The image could not be loaded.": "Nie udało się wczytać obrazu.",
-  "PNG, WebP, or JPEG.": "PNG, WebP lub JPEG.",
+  "You can upload `PNG`, `WebP`, or `JPEG` images.":
+    "Możesz przesyłać obrazy w formatach `PNG`, `WebP` i `JPEG`.",
   "Alt text": "Tekst alternatywny",
   "Describe the image for people who cannot see it": "Opisz obraz osobom, które go nie widzą",
   "Decorative image": "Obraz dekoracyjny",
@@ -148,10 +193,6 @@ export const polish = {
   Apply: "Zastosuj",
   "Set the path for the {{language}} draft.":
     "Ustaw ścieżkę szkicu dla wybranej wersji językowej ({{language}}).",
-  "Collapse posts": "Zwiń listę wpisów",
-  "Expand posts": "Rozwiń listę wpisów",
-  "Collapse pages": "Zwiń listę stron",
-  "Expand pages": "Rozwiń listę stron",
   "Publish {{title}}?": "Opublikować {{title}}?",
   "The shared fields will go live across all published translations.":
     "Pola wspólne zostaną opublikowane we wszystkich dostępnych tłumaczeniach.",
@@ -196,6 +237,7 @@ export const polish = {
   "SEO Title": "Tytuł SEO",
   "SEO Description": "Opis SEO",
   "SEO description": "Opis SEO",
+  "SEO image": "Obraz SEO",
   "Uses the page title in search results": "W wynikach wyszukiwania pojawi się tytuł strony",
   "Add a title": "Dodaj tytuł",
   "Add a description": "Dodaj opis",
@@ -247,8 +289,8 @@ export const polish = {
     "Ustawienia wyszukiwania dla wersji językowej: {{language}}.",
   "Leave blank to use the page title as the SEO title.":
     "Pozostaw puste, aby użyć tytułu strony jako tytułu SEO.",
-  "Aim for {{min}} to {{max}} characters that summarize the page.":
-    "Opisz stronę w {{min}}–{{max}} znakach.",
+  "Summarize the page in `{{min}}–{{max}}` characters.":
+    "Opisz stronę w `{{min}}–{{max}}` znakach.",
   "Interface language": "Język panelu",
   Loading: "Wczytywanie",
   "Needs attention": "Wymaga uwagi",

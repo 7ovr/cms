@@ -1,5 +1,5 @@
 # Development Database
 
-Keep the current schema in migrations/001-initial.sql until the first production deployment. Edit the file in place. Reset the disposable development database and seed it when the baseline changes. In the training kit, run pnpm cms:sync followed by pnpm cms:reset. An unchanged baseline can be applied repeatedly without affecting edits.
+Run `cms-migrate` with the site's `DATABASE_URL` before starting an updated package. It applies pending migrations in order and verifies the checksums of previously applied migrations. Existing drafts and publications survive the upgrade.
 
-Freeze that baseline when the first production site goes live. Ship subsequent schema changes as numbered migrations that preserve existing data.
+Add schema changes as numbered SQL files in `migrations/` and register them in `src/postgres/migrate.ts`. Keep previously shipped migrations intact.

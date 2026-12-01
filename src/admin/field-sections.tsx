@@ -14,6 +14,7 @@ import {
 
 export function FieldSections({
   fields,
+  titles,
   names,
   selected,
   onSelect,
@@ -28,6 +29,7 @@ export function FieldSections({
   children,
 }: {
   fields: Fields;
+  titles?: Readonly<Record<string, string>>;
   names: string[];
   selected: string | null;
   onSelect: (value: string) => void;
@@ -55,8 +57,10 @@ export function FieldSections({
   const items = Array.from(sections.keys(), (value) => ({
     value,
     label:
-      value +
-      (sections.get(value)!.some((k) => errors[k])
+      (titles?.[value] ?? value) +
+      (sections
+        .get(value)!
+        .some((k) => Object.keys(errors).some((path) => path === k || path.startsWith(k + ".")))
         ? " - " + t("Needs attention")
         : sections.get(value)!.some((k) => changes.includes(k))
           ? " - " + t("Unsaved changes")
@@ -93,8 +97,8 @@ export function FieldSections({
                   aria-label={label}
                   onClick={() => onSelect(value)}
                 >
-                  {value}
-                  {label !== value && (
+                  {titles?.[value] ?? value}
+                  {label !== (titles?.[value] ?? value) && (
                     <span
                       aria-hidden="true"
                       className={
@@ -141,7 +145,9 @@ export function FieldSections({
           <FieldGroup className="mx-auto w-full min-w-0 max-w-[38rem]">
             {(items.length > 1 || status) && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {items.length > 1 && <h2 className="text-lg font-medium">{active}</h2>}
+                {items.length > 1 && (
+                  <h2 className="text-lg font-medium">{active && (titles?.[active] ?? active)}</h2>
+                )}
                 {status}
               </div>
             )}

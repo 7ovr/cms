@@ -41,3 +41,34 @@ test("identical concurrent edits require no choice", () => {
   const latest = { ...base, revision: 2, content: { image: { alt: "", id: "1" } } };
   assert.deepEqual(mergeDraft(base, mine, latest), { merged: latest, differences: [] });
 });
+
+test("merges separate children of a fixed group and of the same stable array row", () => {
+  const children = { question: { type: "text" }, answer: { type: "text" } };
+  const fields = {
+    faq: { type: "group", fields: children },
+    rows: { type: "array", fields: children },
+  };
+  const base = {
+    revision: 1,
+    path: null,
+    content: {
+      faq: { question: "Q", answer: "A" },
+      rows: [{ id: "one", question: "Q", answer: "A" }],
+    },
+  };
+  const mine = setValue(setValue(base, "faq.question", "Edited"), "rows.one.question", "Edited");
+  const latest = setValue(setValue(base, "faq.answer", "Changed"), "rows.one.answer", "Changed");
+  const result = mergeDraft(base, mine, latest, fields);
+  assert.deepEqual(result.differences, []);
+  assert.deepEqual(result.merged.content, {
+    faq: { question: "Edited", answer: "Changed" },
+    rows: [{ id: "one", question: "Edited", answer: "Changed" }],
+  });
+  const deleted = setValue(latest, "rows", []);
+  const concurrent = mergeDraft(base, mine, deleted, fields);
+  assert.equal(concurrent.differences[0].field, "rows");
+  assert.deepEqual(
+    setValue(concurrent.merged, "rows", concurrent.differences[0].latest).content.rows,
+    [],
+  );
+});

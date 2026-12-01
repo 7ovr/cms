@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RevisionConflict, type openStore } from "@/postgres/index";
-import type { SiteConfig } from "@/schema";
+import type { Fields, SiteConfig } from "@/schema";
 import type { Scope, Snapshot } from "@/postgres/index";
 import { EditorAccessError, type EditorOptions } from "@/editor/options";
 
@@ -9,6 +9,7 @@ const revision = z.number().int().nonnegative();
 const operation = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("deletePage"), entryId: z.uuid() }),
   z.object({ operation: z.literal("deletePost"), entryId: z.uuid() }),
+  z.object({ operation: z.literal("recoverPost"), entryId: z.uuid() }),
   z.object({
     operation: z.literal("create"),
     kind: z.enum(["pages", "posts"]),
@@ -31,17 +32,31 @@ function json(data: unknown, status = 200) {
 }
 function definitions(group: SiteConfig["pages"]) {
   return Object.fromEntries(
-    Object.entries(group ?? {}).map(([name, fields]) => [
-      name,
-      Object.fromEntries(
-        Object.entries(fields).map(
-          ([key, { type, localized, required, section, label, help, multiline }]) => [
-            key,
-            { type, localized, required, section, label, help, multiline },
-          ],
-        ),
-      ),
-    ]),
+    Object.entries(group ?? {}).map(([name, fields]) => [name, fieldDefinitions(fields)]),
+  );
+}
+function fieldDefinitions(fields: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, field]) => {
+      const { type, localized, required, section, label, help, multiline } = field;
+      const common = { localized, required, section, label, help, multiline };
+      if (type === "text") return [key, { ...common, type, format: field.format }];
+      if (type === "select") return [key, { ...common, type, options: field.options }];
+      if (type === "group" || type === "array") {
+        const nested = {
+          ...common,
+          fields: fieldDefinitions(field.fields),
+          rowLabel: field.rowLabel,
+        };
+        return [
+          key,
+          type === "array"
+            ? { ...nested, type, minRows: field.minRows, maxRows: field.maxRows }
+            : { ...nested, type },
+        ];
+      }
+      return [key, { ...common, type }];
+    }),
   );
 }
 
@@ -79,6 +94,19 @@ export function createAdminHandler(
       const query = new URL(request.url).searchParams;
       if (request.method === "GET") {
         const view = query.get("view") ?? "entries";
+        if (view === "trash" || view === "images") {
+          const offset = z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(2147483647)
+            .parse(query.get("offset") ?? 0);
+          const items =
+            view === "images"
+              ? await store.listMedia(offset)
+              : await store.listTrashedPosts(query.get("locale") ?? config.defaultLocale, offset);
+          return json({ items: items.slice(0, 24), more: items.length > 24 });
+        }
         if (view === "media") {
           const media = await store.readMedia(z.uuid().parse(query.get("id")));
           return media ? json(media) : json({ error: "Image unavailable." }, 404);
@@ -112,15 +140,27 @@ export function createAdminHandler(
       )
         throw new EditorAccessError(403);
       if (input.operation === "deletePost") {
-        await store.deleteEntry("posts", input.entryId);
+        await store.trashPost(input.entryId);
         return json({ refreshPending: !(await refresh({ entryId: input.entryId, locale: null })) });
+      }
+      if (input.operation === "recoverPost") {
+        await store.recoverPost(input.entryId);
+        return json(null);
       }
       if (input.operation === "create")
         return json(await store.createEntry(input.kind, input.model));
       if (input.operation === "restore")
-        return json(await store.restoreDraft(input.scope, input.revision, input.publication));
+        return json(
+          await store.restoreDraft(input.scope, input.revision, input.publication, {
+            lockPagePath: true,
+          }),
+        );
       if (input.operation === "save")
-        return json(await store.saveDraft(input.scope, input.revision, input.snapshot as Snapshot));
+        return json(
+          await store.saveDraft(input.scope, input.revision, input.snapshot as Snapshot, {
+            lockPagePath: true,
+          }),
+        );
       if (input.operation === "refresh") {
         return (await refresh(input.scope))
           ? json(null)

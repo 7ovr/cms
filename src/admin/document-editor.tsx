@@ -1,18 +1,27 @@
 ﻿"use client";
 import { useAdminLanguage } from "@/admin/i18n";
 import { StatePanel } from "@/admin/state-panel";
-import { useEffect, useMemo, useState } from "react";
-import { changedFields, mergeDraft, setValue, type Difference } from "@/admin/merge-draft";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  fieldValue,
+  changedFields,
+  mergeDraft,
+  setValue,
+  type Difference,
+} from "@/admin/merge-draft";
 import { cn } from "cn";
 import {
   EyeIcon,
+  EyeOffIcon,
   HistoryIcon,
   LinkIcon,
+  LockKeyholeIcon,
   EllipsisIcon,
   PencilLineIcon,
   SaveIcon,
   SearchIcon,
   SendIcon,
+  Undo2Icon,
 } from "lucide-react";
 import { Button } from "@/admin/ui/button";
 import {
@@ -34,6 +43,7 @@ import {
   CardTitle,
 } from "@/admin/ui/card";
 import { FieldSections } from "@/admin/field-sections";
+import { InlineCode } from "@/admin/inline-copy";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/admin/ui/input-group";
 import {
   DropdownMenu,
@@ -44,11 +54,12 @@ import {
 } from "@/admin/ui/dropdown-menu";
 import { Spinner } from "@/admin/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/admin/ui/tabs";
-import { ContentField, FieldShell, fieldId, type FieldValue } from "@/admin/content-field";
+import { FieldShell, fieldId } from "@/admin/content-field";
 import { LanguageSelect } from "@/admin/language-select";
 import { PublicationHistory } from "@/admin/publication-history";
 import { PreviewPanel } from "@/admin/preview-panel";
 import { previewSource } from "@/admin/preview";
+import { StructuredField } from "@/admin/structured-field";
 import { SeoSection } from "@/admin/seo-section";
 import { StatusBadge } from "@/admin/status-badge";
 import { Badge } from "@/admin/ui/badge";
@@ -65,12 +76,14 @@ import {
   type Row,
 } from "@/admin/client";
 import { publicUrl, seoFields, type SeoFieldName } from "@/admin/seo";
+import { fieldLabel } from "@/admin/client";
 import type { Draft, Publication, Snapshot } from "@/postgres/index";
 import type { Fields, SiteConfig } from "@/schema";
 
 export type DocumentView = "content" | "seo" | "preview" | "history";
 
 export interface DocumentEditorProps {
+  fieldTranslations?: Readonly<Record<string, string>>;
   view: DocumentView;
   setView: (view: DocumentView) => void;
   pageName: string | undefined;
@@ -81,6 +94,7 @@ export interface DocumentEditorProps {
   locale: string;
   previewPath: string | null;
   busy: boolean;
+  leaving: boolean;
   setBusy: (value: boolean) => void;
   setDirty: (value: boolean) => void;
   changeLocale: (locale: string) => void;
@@ -100,6 +114,7 @@ type ScopeKey = "local" | "shared";
 type Drafts = Record<ScopeKey, Draft | null>;
 type Pending =
   | "save"
+  | "autosave"
   | "publish"
   | "publish-shared"
   | "restore"
@@ -132,7 +147,11 @@ function missingFields(fields: Fields, names: string[], content: Draft["content"
 
 function fieldErrorFor(error: unknown): [string, string] | null {
   if (!(error instanceof RequestError)) return null;
+  const url = /^Invalid URL: (.+)$/.exec(error.message);
+  if (url) return [url[1], "Enter a web address, a site path, or a fragment."];
   const required = /^Missing required field: (.+)$/.exec(error.message);
+  const arrayLength = /^Invalid array length: (.+)$/.exec(error.message);
+  if (arrayLength) return [arrayLength[1], "Check the number of items."];
   if (required) return [required[1], "Required to publish."];
   const alt = /^Missing image alt text: (.+)$/.exec(error.message);
   if (alt) return [alt[1], "Add alt text or mark the image as decorative."];
@@ -162,13 +181,45 @@ function TabMarker({ mark }: { mark: TabMark }) {
   );
 }
 
+function translateFields(fields: Fields, copy: Readonly<Record<string, string>>): Fields {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, field]) => {
+      const name = field.label ?? fieldLabel(key);
+      return [
+        key,
+        {
+          ...field,
+          label: copy[name] ?? field.label,
+          help: field.help && (copy[field.help] ?? field.help),
+          ...(field.type === "select" && {
+            options: field.options.map((option) => ({
+              ...option,
+              label: copy[option.label] ?? option.label,
+            })),
+          }),
+          ...((field.type === "group" || field.type === "array") && {
+            fields: translateFields(field.fields, copy),
+          }),
+        },
+      ];
+    }),
+  );
+}
+
 export function DocumentEditor(props: DocumentEditorProps) {
   const { t } = useAdminLanguage();
   const [sections, setSections] = useState<Record<ScopeKey, string | null>>({
     local: null,
     shared: null,
   });
-  const fields = props.site[props.row.kind]?.[props.row.model];
+  const definitions = props.site[props.row.kind]?.[props.row.model];
+  const fields = useMemo(
+    () =>
+      definitions && props.fieldTranslations
+        ? translateFields(definitions, props.fieldTranslations)
+        : definitions,
+    [definitions, props.fieldTranslations],
+  );
   if (!fields)
     return (
       <div className="p-6">
@@ -231,6 +282,9 @@ function ScopeEditor(props: ScopeEditorProps) {
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
+  const running = useRef(false);
+  const backgroundSave = useRef<Promise<void> | null>(null);
+  const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [uploading, setUploading] = useState("");
 
   useEffect(() => {
@@ -306,7 +360,10 @@ function ScopeEditor(props: ScopeEditorProps) {
   useEffect(() => {
     if (!focusTarget || view !== tabOf(focusTarget)) return;
     const frame = requestAnimationFrame(() => {
-      document.getElementById(fieldId(focusTarget))?.focus();
+      const target = document.getElementById(fieldId(focusTarget));
+      for (let node = target?.parentElement; node; node = node.parentElement)
+        if (node instanceof HTMLDetailsElement) node.open = true;
+      target?.focus();
       setFocusTarget(null);
     });
     return () => cancelAnimationFrame(frame);
@@ -323,6 +380,31 @@ function ScopeEditor(props: ScopeEditorProps) {
   const localDirty = localChanges.length > 0;
   const sharedDirty = sharedChanges.length > 0;
   const dirty = localDirty || sharedDirty;
+  useEffect(() => {
+    if (
+      !dirty ||
+      props.busy ||
+      props.leaving ||
+      conflict ||
+      differences.length ||
+      autosaveFailed ||
+      pathDialogOpen ||
+      publishScope
+    )
+      return;
+    const timer = window.setTimeout(() => saveDraft(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [
+    drafts,
+    dirty,
+    props.busy,
+    props.leaving,
+    conflict,
+    differences.length,
+    autosaveFailed,
+    pathDialogOpen,
+    publishScope,
+  ]);
   useEffect(() => props.setDirty(dirty), [dirty]);
   useEffect(() => () => props.setDirty(false), []);
 
@@ -360,12 +442,13 @@ function ScopeEditor(props: ScopeEditorProps) {
   });
 
   function focusField(name: string) {
-    if (name !== "path" && fields[name] && tabOf(name) === "content")
+    const root = Object.hasOwn(fields, name) ? name : name.split(".")[0];
+    if (name !== "path" && fields[root] && tabOf(name) === "content")
       props.selectSection(
-        fields[name].localized ? "local" : "shared",
-        fields[name].section ?? t("General"),
+        fields[root].localized ? "local" : "shared",
+        fields[root].section ?? t("General"),
       );
-    if (name === "path" && view === "seo") {
+    if (name === "path" && view === "seo" && row.kind === "posts") {
       setPendingPath(drafts?.local?.path ?? "");
       setPathDialogOpen(true);
     }
@@ -379,20 +462,19 @@ function ScopeEditor(props: ScopeEditorProps) {
     return changes.some((name) => tabOf(name) === tab) ? "dirty" : null;
   }
 
-  function edit(key: ScopeKey, name: string, value: FieldValue) {
+  function edit(key: ScopeKey, name: string, value: unknown) {
+    setAutosaveFailed(false);
     setDrafts((current) => {
       const draft = current?.[key];
       if (!current || !draft) return current;
-      const content = { ...draft.content };
-      if (value === undefined || value === "") delete content[name];
-      else content[name] = value;
-      return { ...current, [key]: { ...draft, content } };
+      return { ...current, [key]: setValue(draft, name, value === "" ? undefined : value, fields) };
     });
     setErrors(({ [name]: _cleared, ...rest }) => rest);
     setNotice("");
   }
 
   function editPath(value: string) {
+    setAutosaveFailed(false);
     setDrafts((current) =>
       current?.local ? { ...current, local: { ...current.local, path: value || null } } : current,
     );
@@ -401,21 +483,26 @@ function ScopeEditor(props: ScopeEditorProps) {
   }
 
   async function run(kind: Pending, action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     props.clearError();
     props.setBusy(true);
     setPending(kind);
     setNotice("");
     try {
       await action();
+      setAutosaveFailed(false);
     } catch (error) {
+      if (kind === "autosave" || kind === "save") setAutosaveFailed(true);
       const fieldError = fieldErrorFor(error);
       if (fieldError) {
         setErrors((current) => ({ ...current, [fieldError[0]]: fieldError[1] }));
         setNotice(t("Fix the highlighted fields."));
-        focusField(fieldError[0]);
+        if (kind !== "autosave") focusField(fieldError[0]);
       } else if (error instanceof RequestError && error.status === 409) setConflict(true);
       else props.report(error);
     } finally {
+      running.current = false;
       setPending(null);
       props.setBusy(false);
     }
@@ -466,13 +553,18 @@ function ScopeEditor(props: ScopeEditorProps) {
   }
 
   function save() {
+    saveDraft(false);
+  }
+
+  function saveDraft(automatic: boolean) {
     if (!drafts || conflict || differences.length) return;
-    void run("save", async () => {
+    const request = run(automatic ? "autosave" : "save", async () => {
       await persist(drafts);
       setSaved((value) => value + 1);
-      setNotice(t("Draft saved"));
+      if (!automatic) setNotice(t("Draft saved"));
       await props.refresh();
     });
+    if (automatic) backgroundSave.current = request;
   }
 
   function publish() {
@@ -515,31 +607,43 @@ function ScopeEditor(props: ScopeEditorProps) {
     });
   }
 
-  function upload(key: ScopeKey, name: string, file: File) {
-    if (props.busy) return;
-    const replacing = drafts?.[key]?.content[name];
+  async function upload(key: ScopeKey, name: string, file: File) {
+    if (pending === "autosave") await backgroundSave.current;
+    else if (props.busy) return;
+    if (running.current) return;
+    const replacing = fieldValue(drafts?.[key]?.content ?? {}, name);
     setUploading(name);
     void run("upload", async () => {
       try {
-        const result = await api<{ id: string }>(endpoint + "?operation=upload", {
-          method: "POST",
-          body: file,
-        });
+        const result = await api<{ id: string }>(
+          endpoint + "?operation=upload&filename=" + encodeURIComponent(file.name),
+          {
+            method: "POST",
+            body: file,
+          },
+        );
         setDrafts((current) => {
           const draft = current?.[key];
           if (!current || !draft) return current;
-          const image = draft.content[name];
+          const image = fieldValue(draft.content, name);
           if (
+            replacing &&
             typeof replacing === "object" &&
-            (typeof image !== "object" || image.id !== replacing.id)
+            "id" in replacing &&
+            (!image || typeof image !== "object" || !("id" in image) || image.id !== replacing.id)
           )
             return current;
           return {
             ...current,
-            [key]: setValue(draft, name, {
-              ...(typeof image === "object" ? image : { alt: "" }),
-              id: result.id,
-            }),
+            [key]: setValue(
+              draft,
+              name,
+              {
+                ...(typeof image === "object" ? image : { alt: "" }),
+                id: result.id,
+              },
+              fields,
+            ),
           };
         });
         setErrors(({ [name]: _cleared, ...rest }) => rest);
@@ -577,7 +681,7 @@ function ScopeEditor(props: ScopeEditorProps) {
             (await api<Draft | null>(endpoint + "?view=draft&" + queryFor(scope))) ?? emptyDraft,
           );
           latest[scope] = remote;
-          const result = mergeDraft(baseline[scope]!, drafts[scope]!, remote);
+          const result = mergeDraft(baseline[scope]!, drafts[scope]!, remote, fields);
           merged[scope] = keep ? result.merged : remote;
           if (keep) overlaps.push(...result.differences.map((d) => ({ ...d, scope })));
         }
@@ -595,7 +699,7 @@ function ScopeEditor(props: ScopeEditorProps) {
   function resolveDifference(d: Difference & { scope: ScopeKey }, value: unknown) {
     setDrafts(
       (current) =>
-        current && { ...current, [d.scope]: setValue(current[d.scope]!, d.field, value) },
+        current && { ...current, [d.scope]: setValue(current[d.scope]!, d.field, value, fields) },
     );
     setDifferences((current) => current.filter((item) => item !== d));
   }
@@ -634,7 +738,11 @@ function ScopeEditor(props: ScopeEditorProps) {
             revision: drafts![historyScope]!.revision,
             publication: item.revision,
           });
-          const restored = normalized({ ...item, revision });
+          const restored = normalized({
+            ...item,
+            path: row.kind === "pages" ? (baseline[historyScope]?.path ?? null) : item.path,
+            revision,
+          });
           setDrafts((value) => (value ? { ...value, [historyScope]: restored } : value));
           setBaseline((value) => ({ ...value, [historyScope]: restored }));
           setSaved((value) => value + 1);
@@ -661,7 +769,7 @@ function ScopeEditor(props: ScopeEditorProps) {
   const origin = typeof window === "undefined" ? "https://example.com" : window.location.origin;
   const statusText = loading
     ? t("Loading document")
-    : pending === "save"
+    : pending === "save" || pending === "autosave"
       ? t("Saving…")
       : pending === "publish" || pending === "publish-shared"
         ? t("Publishing…")
@@ -674,7 +782,16 @@ function ScopeEditor(props: ScopeEditorProps) {
   const statusTone =
     Object.keys(errors).length > 0 ? "bg-destructive" : dirty ? "bg-warning" : "bg-success";
   const blocked = loading || conflict || differences.length > 0;
-  const editLocked = loading || (props.busy && pending !== "upload") || differences.length > 0;
+  const documentActions = [
+    ...(dirty ? [{ label: t("Discard changes"), icon: Undo2Icon, run: discard }] : []),
+    ...(row.kind === "posts" && rowFor(locale)?.liveRevision
+      ? [{ label: t("Unpublish {{language}}", { language }), icon: EyeOffIcon, run: unpublish }]
+      : []),
+  ];
+  const editLocked =
+    loading ||
+    (props.busy && pending !== "upload" && pending !== "autosave") ||
+    differences.length > 0;
   const saveStatus = (
     <Badge
       role="status"
@@ -717,11 +834,24 @@ function ScopeEditor(props: ScopeEditorProps) {
       title={t("Path")}
       required
       error={value === (local.path ?? "") ? errors.path : undefined}
-      description={<span className="break-all">{publicUrl(site, locale, value, origin)}</span>}
+      description={
+        value.trim() ? (
+          <>
+            {t("After publishing, open this page at")}{" "}
+            <InlineCode>{publicUrl(site, locale, value, origin)}</InlineCode>.
+          </>
+        ) : (
+          t("Enter a path to see the public address.")
+        )
+      }
     >
       <InputGroup>
         <InputGroupAddon>
-          <LinkIcon aria-hidden="true" />
+          {row.kind === "pages" ? (
+            <LockKeyholeIcon aria-hidden="true" />
+          ) : (
+            <LinkIcon aria-hidden="true" />
+          )}
           {prefixed && <span className="font-mono text-xs">/{locale}</span>}
         </InputGroupAddon>
         <InputGroupInput
@@ -729,7 +859,7 @@ function ScopeEditor(props: ScopeEditorProps) {
           aria-describedby={fieldId("path") + "-help"}
           aria-required
           aria-invalid={errors.path ? true : undefined}
-          disabled={editLocked}
+          disabled={editLocked || row.kind === "pages"}
           value={value}
           placeholder="/"
           onChange={(event) => change(event.target.value)}
@@ -737,6 +867,21 @@ function ScopeEditor(props: ScopeEditorProps) {
       </InputGroup>
     </FieldShell>
   );
+  const renderField = (scope: ScopeKey, name: string) => (
+    <StructuredField
+      key={name}
+      name={name}
+      field={fields[name]}
+      content={drafts?.[scope]?.content ?? {}}
+      disabled={editLocked}
+      loading={loading}
+      errors={errors}
+      uploading={uploading}
+      onUpload={(path, file) => upload(scope, path, file)}
+      onChange={(path, value) => edit(scope, path, value)}
+    />
+  );
+  const renderLocalField = (name: string) => renderField("local", name);
   const sharedFields = hasShared && (
     <Card>
       <CardHeader>
@@ -747,7 +892,7 @@ function ScopeEditor(props: ScopeEditorProps) {
           {t("One value for every language. Publishing them updates all live translations.")}
         </CardDescription>
         <CardAction className="col-span-full col-start-1 row-start-auto flex flex-wrap items-center justify-self-start gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:justify-self-end">
-          <StatusBadge status={sharedState} />
+          {row.kind === "posts" && <StatusBadge status={sharedState} />}
           <Button
             size="sm"
             disabled={props.busy || blocked || !canPublishShared}
@@ -767,21 +912,10 @@ function ScopeEditor(props: ScopeEditorProps) {
             errors={errors}
             scope="shared"
             selected={props.sections.shared}
+            titles={props.fieldTranslations}
             onSelect={(section) => props.selectSection("shared", section)}
           >
-            {(name) => (
-              <ContentField
-                key={name}
-                name={name}
-                field={fields[name]}
-                loading={loading}
-                value={drafts?.shared?.content[name] as FieldValue}
-                error={errors[name]}
-                uploading={uploading === name}
-                onUpload={(file) => upload("shared", name, file)}
-                onChange={(value) => edit("shared", name, value)}
-              />
-            )}
+            {(name) => renderField("shared", name)}
           </FieldSections>
         </fieldset>
       </CardContent>
@@ -804,7 +938,7 @@ function ScopeEditor(props: ScopeEditorProps) {
             />
             <h1 className="min-w-0 wrap-anywhere text-document-title">{title}</h1>
           </div>
-          <StatusBadge status={localState} />
+          {row.kind === "posts" && <StatusBadge status={localState} />}
         </header>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-2">
           <div className="min-w-0 max-w-full overflow-x-auto overflow-y-hidden">
@@ -833,12 +967,25 @@ function ScopeEditor(props: ScopeEditorProps) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(view === "preview" || view === "history") && saveStatus}
-            {(dirty || (row.kind === "posts" && Boolean(rowFor(locale)?.liveRevision))) && (
+            {documentActions.map(({ label, icon: Icon, run }) => (
+              <Button
+                key={label}
+                className="hidden md:inline-flex"
+                variant="destructive"
+                disabled={props.busy || blocked}
+                onClick={run}
+              >
+                <Icon aria-hidden="true" />
+                {label}
+              </Button>
+            ))}
+            {documentActions.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
                       variant="ghost"
+                      className="md:hidden"
                       aria-label={t("More document actions")}
                       disabled={props.busy}
                     />
@@ -848,20 +995,17 @@ function ScopeEditor(props: ScopeEditorProps) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
                   <DropdownMenuGroup>
-                    {dirty && (
-                      <DropdownMenuItem variant="destructive" disabled={blocked} onClick={discard}>
-                        {t("Discard changes")}
-                      </DropdownMenuItem>
-                    )}
-                    {row.kind === "posts" && Boolean(rowFor(locale)?.liveRevision) && (
+                    {documentActions.map(({ label, icon: Icon, run }) => (
                       <DropdownMenuItem
+                        key={label}
                         variant="destructive"
-                        disabled={blocked}
-                        onClick={unpublish}
+                        disabled={props.busy || blocked}
+                        onClick={run}
                       >
-                        {t("Unpublish {{language}}", { language })}
+                        <Icon aria-hidden="true" />
+                        {label}
                       </DropdownMenuItem>
-                    )}
+                    ))}
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -974,21 +1118,10 @@ function ScopeEditor(props: ScopeEditorProps) {
                 scope="local"
                 status={saveStatus}
                 selected={props.sections.local}
+                titles={props.fieldTranslations}
                 onSelect={(section) => props.selectSection("local", section)}
               >
-                {(name) => (
-                  <ContentField
-                    key={name}
-                    name={name}
-                    field={fields[name]}
-                    loading={loading}
-                    value={local.content[name] as FieldValue}
-                    error={errors[name]}
-                    uploading={uploading === name}
-                    onUpload={(file) => upload("local", name, file)}
-                    onChange={(value) => edit("local", name, value)}
-                  />
-                )}
+                {renderLocalField}
               </FieldSections>
             </div>
             <aside
@@ -999,7 +1132,9 @@ function ScopeEditor(props: ScopeEditorProps) {
               <dl className="mb-3 divide-y border-b text-sm">
                 <div className="flex items-baseline justify-between gap-3 px-3 py-2">
                   <dt className="text-xs text-muted-foreground">{t("Model")}</dt>
-                  <dd className="min-w-0 text-right font-mono wrap-anywhere">{label(row.model)}</dd>
+                  <dd className="min-w-0 text-right font-mono wrap-anywhere">
+                    {props.fieldTranslations?.[label(row.model)] ?? label(row.model)}
+                  </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 px-3 py-2">
                   <dt className="text-xs text-muted-foreground">{t("Revision")}</dt>
@@ -1016,7 +1151,8 @@ function ScopeEditor(props: ScopeEditorProps) {
               status={saveStatus}
               loading={loading}
               fields={fields}
-              names={seo}
+              names={seo.filter((name) => name !== "seoImage")}
+              imageField={seo.includes("seoImage") && renderLocalField("seoImage")}
               errors={errors}
               disabled={editLocked}
               site={site}
@@ -1027,7 +1163,8 @@ function ScopeEditor(props: ScopeEditorProps) {
               seoTitle={text(local.content.seoTitle)}
               seoDescription={text(local.content.seoDescription)}
               onChange={(name, value) => edit("local", name, value)}
-              onEditPath={hostPage ? undefined : () => focusField("path")}
+              onEditPath={row.kind === "posts" ? () => focusField("path") : undefined}
+              showPath={!hostPage}
             />
           </TabsContent>
         )}
@@ -1055,6 +1192,7 @@ function ScopeEditor(props: ScopeEditorProps) {
           <PublicationHistory
             key={historyScope}
             versions={history}
+            pathLocked={row.kind === "pages"}
             draft={drafts?.[historyScope] ?? null}
             fields={fields}
             liveRevision={rowFor(historyScope === "local" ? locale : sharedScope)?.liveRevision}

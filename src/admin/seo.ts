@@ -1,13 +1,14 @@
 import type { Fields, SiteConfig } from "@/schema";
 
-export const seoFieldNames = ["seoTitle", "seoDescription"] as const;
+export const seoFieldNames = ["seoTitle", "seoDescription", "seoImage"] as const;
 export type SeoFieldName = (typeof seoFieldNames)[number];
+export type SeoTextFieldName = Exclude<SeoFieldName, "seoImage">;
 export interface LengthGuide {
   readonly min: number;
   readonly max: number;
 }
 export type LengthVerdict = "empty" | "short" | "good" | "long";
-export const lengthGuides: Readonly<Record<SeoFieldName, LengthGuide>> = {
+export const lengthGuides: Readonly<Record<SeoTextFieldName, LengthGuide>> = {
   seoTitle: { min: 30, max: 60 },
   seoDescription: { min: 100, max: 160 },
 };
@@ -15,6 +16,7 @@ export const lengthGuides: Readonly<Record<SeoFieldName, LengthGuide>> = {
 export function seoFields(fields: Fields): SeoFieldName[] {
   return seoFieldNames.filter((name) => {
     const field = fields[name];
+    if (name === "seoImage") return field?.type === "image" && field.localized === true;
     return field?.type === "text" && field.localized === true && !field.required;
   });
 }

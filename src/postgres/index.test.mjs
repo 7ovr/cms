@@ -34,6 +34,7 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
       services: {
         title: { type: "text", localized: true, required: true },
         price: { type: "number", required: true },
+        gallery: { type: "array", localized: true, fields: { cover: { type: "image" } } },
       },
     },
   };
@@ -104,6 +105,14 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   assert.deepEqual(await store.readPublished(pl), { content: { price: 80, title: "A" }, path });
   const other = { entryId: await store.createEntry("pages", "services"), locale: "pl" };
   const otherShared = { ...other, locale: null };
+  await store.saveDraft(en, 1, {
+    path: "/en-photo",
+    content: {
+      title: "Unknown photo",
+      gallery: [{ id: randomUUID(), cover: { id: randomUUID(), alt: "Cover" } }],
+    },
+  });
+  await assert.rejects(store.publish(en, 2), /Unknown or incomplete image upload/);
   await store.saveDraft(otherShared, 0, { content: { price: 1 }, path: null });
   await store.publish(otherShared, 1);
   await store.saveDraft(other, 0, { content: { title: "Duplicate" }, path });
@@ -305,8 +314,8 @@ test(
     await store.saveDraft(competing, 0, { path: "/CASE", content: {} });
     await assert.rejects(store.publish(competing, 1), { code: "23505" });
     assert.equal(await store.readPublished(competing), null);
-    await admin.query("UPDATE cms_migrations SET name='previous-development-baseline'");
-    await assert.rejects(migrate(url.href), /Reset the development database/);
+    await admin.query("UPDATE cms_migrations SET name='000-unknown' WHERE name LIKE '001-%'");
+    await assert.rejects(migrate(url.href), /applied CMS migration/);
     assert.equal((await store.readPublished(scope)).path, "/Case");
   },
 );
