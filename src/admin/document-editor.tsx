@@ -60,6 +60,7 @@ import { PublicationHistory } from "@/admin/publication-history";
 import { PreviewPanel } from "@/admin/preview-panel";
 import { previewSource } from "@/admin/preview";
 import { StructuredField } from "@/admin/structured-field";
+import type { LinkTarget } from "@/admin/link-input";
 import { SeoSection } from "@/admin/seo-section";
 import { StatusBadge } from "@/admin/status-badge";
 import { Badge } from "@/admin/ui/badge";
@@ -83,6 +84,7 @@ import type { Fields, SiteConfig } from "@/schema";
 export type DocumentView = "content" | "seo" | "preview" | "history";
 
 export interface DocumentEditorProps {
+  linkTargets: readonly LinkTarget[];
   fieldTranslations?: Readonly<Record<string, string>>;
   view: DocumentView;
   setView: (view: DocumentView) => void;
@@ -869,6 +871,7 @@ function ScopeEditor(props: ScopeEditorProps) {
   );
   const renderField = (scope: ScopeKey, name: string) => (
     <StructuredField
+      linkTargets={props.linkTargets}
       key={name}
       name={name}
       field={fields[name]}

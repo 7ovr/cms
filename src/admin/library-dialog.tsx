@@ -2,6 +2,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { api, endpoint, message, post } from "@/admin/client";
 import { useAdminLanguage } from "@/admin/i18n";
 import { Button } from "@/admin/ui/button";
+import { Input } from "@/admin/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,7 @@ export function LibraryDialog(props: Props) {
   const { t } = useAdminLanguage();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ items: LibraryItem[]; more: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -44,6 +46,7 @@ export function LibraryDialog(props: Props) {
     setResult(null);
     setError("");
     const query = new URLSearchParams({ view: props.view, locale, offset: String(page * 24) });
+    if (search.trim()) query.set("search", search.trim());
     api<{ items: LibraryItem[]; more: boolean }>(endpoint + "?" + query, {
       signal: controller.signal,
     })
@@ -54,7 +57,7 @@ export function LibraryDialog(props: Props) {
         if (!controller.signal.aborted) setError(t(message(e)));
       });
     return () => controller.abort();
-  }, [open, props.view, locale, attempt, page]);
+  }, [open, props.view, locale, attempt, page, search]);
 
   async function pick(item: LibraryItem) {
     if (props.view === "images") {
@@ -92,9 +95,15 @@ export function LibraryDialog(props: Props) {
   else if (!result.items.length)
     content = (
       <StatePanel
-        title={t(images ? "No images yet" : "Trash is empty")}
+        title={t(
+          search.trim() ? "No matching images" : images ? "No images yet" : "Trash is empty",
+        )}
         description={t(
-          images ? "Uploaded images will appear here." : "Deleted posts will appear here.",
+          search.trim()
+            ? "Try another filename."
+            : images
+              ? "Uploaded images will appear here."
+              : "Deleted posts will appear here.",
         )}
       />
     );
@@ -136,6 +145,7 @@ export function LibraryDialog(props: Props) {
           setOpen(next);
           if (next) {
             setPage(0);
+            setSearch("");
             setResult(null);
             setError("");
           }
@@ -170,6 +180,18 @@ export function LibraryDialog(props: Props) {
             )}
           </DialogDescription>
         </DialogHeader>
+        {images && (
+          <Input
+            type="search"
+            aria-label={t("Search by filename")}
+            placeholder={t("Search by filename")}
+            value={search}
+            onChange={(event) => {
+              setPage(0);
+              setSearch(event.target.value);
+            }}
+          />
+        )}
         <div className="max-h-[55dvh] overflow-y-auto">{content}</div>
         {(page > 0 || result?.more) && (
           <DialogFooter className="flex-row justify-between sm:justify-between">

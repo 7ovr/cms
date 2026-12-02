@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   defineConfig,
+  createRouteIndex,
   urlHref,
   validateContent,
   validatePublishedFields,
@@ -54,6 +55,22 @@ test("URL fields preserve display addresses and resolve link destinations", () =
       /Invalid URL: address/,
     );
   }
+});
+test("entry links resolve only the current published path in the requested language", () => {
+  const entryId = "92cb6ad6-139b-4717-803e-9ca1427a6497";
+  const fields = { destination: { type: "link", required: true } };
+  defineConfig({ ...config, pages: { page: fields } });
+  for (const destination of ["entry:" + entryId, "/contact", "https://example.com"])
+    validatePublishedFields(fields, { destination });
+  assert.throws(() => validatePublishedFields(fields, { destination: "entry:missing" }));
+  const en = { entryId, locale: "en", path: "/contact" };
+  const pl = { entryId, locale: "pl", path: "/kontakt" };
+  const index = createRouteIndex(config, [en, pl]);
+  assert.equal(index.pathForEntry(entryId, "pl"), "/pl/kontakt");
+  assert.equal(index.pathForEntry(entryId, "en"), "/contact");
+  const updated = createRouteIndex(config, [{ ...en, path: "/hello" }]);
+  assert.equal(updated.pathForEntry(entryId, "en"), "/hello");
+  assert.equal(updated.pathForEntry(entryId, "pl"), undefined);
 });
 test("date and select fields validate stored strings inside groups", () => {
   const fields = {

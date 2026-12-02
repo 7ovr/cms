@@ -1,4 +1,4 @@
-import { urlHref } from "@/url";
+import { linkedEntryId, urlHref } from "@/url";
 
 interface FieldOptions {
   readonly label?: string;
@@ -15,6 +15,7 @@ export type Field = FieldOptions &
     | { readonly type: "number" }
     | { readonly type: "date" }
     | { readonly type: "url" }
+    | { readonly type: "link" }
     | { readonly type: "select"; readonly options: readonly { label: string; value: string }[] }
     | { readonly type: "checkbox" }
     | { readonly type: "image" }
@@ -126,9 +127,18 @@ function validateDefinitions(
     if (
       !key ||
       !isRecord(field) ||
-      !["text", "number", "date", "url", "select", "checkbox", "image", "group", "array"].includes(
-        field.type as string,
-      )
+      ![
+        "text",
+        "number",
+        "date",
+        "url",
+        "link",
+        "select",
+        "checkbox",
+        "image",
+        "group",
+        "array",
+      ].includes(field.type as string)
     )
       throw new TypeError("Invalid field: " + name);
     if (field.type === "select") {
@@ -291,8 +301,11 @@ function validateFields(
       if (mode === "publish" && !value.alt.trim() && !value.decorative)
         throw new Error("Missing image alt text: " + path);
       onImage?.(value.id);
-    } else if (field.type === "url") {
-      if (typeof value !== "string" || (value !== "" && !urlHref(value)))
+    } else if (field.type === "url" || field.type === "link") {
+      if (
+        typeof value !== "string" ||
+        (value !== "" && !urlHref(value) && !(field.type === "link" && linkedEntryId(value)))
+      )
         throw new TypeError("Invalid URL: " + path);
     } else if (field.type === "date") {
       if (

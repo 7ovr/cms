@@ -64,3 +64,9 @@ questions: {
 ## Acceptance Test
 
 Change the label on a populated field. Open the editor and confirm the new label and original value appear together.
+
+## Links to pages and posts
+
+Use `{ type: "link" }` for a destination the editor can select by page or post name. The picker searches published titles and paths in the content language. It stores a stable entry reference. For example, choosing Contact can lead visitors to `/contact` in English and `/pl/kontakt` in Polish. A published path change takes effect wherever the reference is resolved.
+
+Render the field with `await cms.linkHref(content.contactLink, locale)`. When the target has no live translation, the result is `undefined` and the site should omit the link. Existing typed URLs continue to resolve as entered. Selecting the entry opts that field into following future path changes. Use `localized: true` when editors should choose destinations independently for each language.

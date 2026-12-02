@@ -103,7 +103,7 @@ export function createAdminHandler(
             .parse(query.get("offset") ?? 0);
           const items =
             view === "images"
-              ? await store.listMedia(offset)
+              ? await store.listMedia(offset, query.get("search") ?? "")
               : await store.listTrashedPosts(query.get("locale") ?? config.defaultLocale, offset);
           return json({ items: items.slice(0, 24), more: items.length > 24 });
         }

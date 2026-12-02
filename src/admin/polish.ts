@@ -1,4 +1,13 @@
 export const polish = {
+  "Search by filename": "Szukaj po nazwie pliku",
+  "No matching images": "Brak pasujących obrazów",
+  "Try another filename.": "Spróbuj innej nazwy pliku.",
+  "Unavailable in this language": "Niedostępne w tym języku",
+  "Choose page or post": "Wybierz stronę lub wpis",
+  "Choose a published destination for this language.":
+    "Wybierz stronę lub wpis opublikowany w tym języku.",
+  "Search pages and posts": "Szukaj stron i wpisów",
+  "No matching destinations": "Brak pasujących stron lub wpisów",
   "Enter a web address, a site path, or a fragment.":
     "Wpisz adres internetowy, ścieżkę strony lub odnośnik z #.",
   Trash: "Kosz",

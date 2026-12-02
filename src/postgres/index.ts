@@ -194,9 +194,10 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
           path: string | null;
           revision: number | null;
           liveRevision: number | null;
+          publicPath: string | null;
         }>(
           `SELECT e.id,e.kind,e.model,d.scope,d.path,coalesce(nullif(d.content->>'title',''),d.path) AS title,
-        d.revision,d.live_revision AS "liveRevision" FROM cms_entries e LEFT JOIN cms_drafts d
+        d.revision,d.public_path AS "publicPath",d.live_revision AS "liveRevision" FROM cms_entries e LEFT JOIN cms_drafts d
         ON e.id=d.entry_id AND (d.scope='' OR d.scope=ANY($1::text[]))
         WHERE e.deleted_at IS NULL AND ${configuredModel} ORDER BY e.kind,e.model,e.id,d.scope`,
           [config.locales, ...models],
@@ -295,12 +296,15 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
         [entryId, models[1]],
       );
     },
-    async listMedia(offset: number) {
+    async listMedia(offset: number, search = "") {
       return (
         await pool.query<Media & { filename: string | null }>(
-          `SELECT id,url,width,height,bytes,coalesce(filename, CASE WHEN pathname LIKE '/%' THEN regexp_replace(pathname,'^.*/','') END) AS filename
-           FROM cms_media WHERE url IS NOT NULL ORDER BY created_at DESC,id LIMIT 25 OFFSET $1`,
-          [offset],
+          `SELECT id,url,width,height,bytes,filename FROM (
+             SELECT id,url,width,height,bytes,created_at,coalesce(filename, CASE WHEN pathname LIKE '/%' THEN regexp_replace(pathname,'^.*/','') END) AS filename
+             FROM cms_media WHERE url IS NOT NULL
+           ) images WHERE strpos(lower(coalesce(filename,'')),lower($2)) > 0
+           ORDER BY created_at DESC,id LIMIT 25 OFFSET $1`,
+          [offset, search.trim()],
         )
       ).rows;
     },

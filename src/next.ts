@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { linkedEntryId, urlHref } from "@/url";
 import { revalidatePath } from "next/cache.js";
 import { openStore, type Scope } from "@/postgres/index";
 import {
@@ -143,6 +144,11 @@ export function createCms<const C extends SiteConfig>(config: C) {
     config,
     origin,
     paths,
+    async linkHref(value: string | undefined, locale: string) {
+      if (!value) return undefined;
+      const id = linkedEntryId(value);
+      return id ? (await routes()).pathForEntry(id, locale) : urlHref(value);
+    },
     readHostPage,
     proxy: (request: Request, options?: ProxyOptions) =>
       createPublicationProxy(store())(request, options),

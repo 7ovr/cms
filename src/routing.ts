@@ -80,6 +80,9 @@ export function createRouteIndex(
   }
   return {
     paths: Array.from(paths.keys()),
+    pathForEntry(entryId: string, locale: string) {
+      return translations.get(entryId)?.get(locale);
+    },
     seo(origin: string) {
       const site = new URL(origin);
       if (site.origin !== origin || !["http:", "https:"].includes(site.protocol))

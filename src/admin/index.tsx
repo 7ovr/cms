@@ -795,6 +795,14 @@ function Workspace({
           )}
           {entry ? (
             <DocumentEditor
+              linkTargets={Object.values(collections)
+                .flatMap((collection) =>
+                  Array.from(collection.values()).flatMap(({ row, scopes }) => {
+                    const path = scopes.get(locale)?.publicPath;
+                    return path ? [{ id: row.id, title: display(row, locale).text, path }] : [];
+                  }),
+                )
+                .sort((a, b) => collator.compare(a.title, b.title))}
               fieldTranslations={fieldTranslations?.[uiLanguage]}
               view={view}
               setView={(tab) => navigate(kind, entry.id, locale, tab)}

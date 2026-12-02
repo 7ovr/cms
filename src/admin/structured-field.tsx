@@ -8,8 +8,10 @@ import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from 
 import { fieldValue } from "@/admin/merge-draft";
 import type { Draft } from "@/postgres/index";
 import type { Field } from "@/schema";
+import type { LinkTarget } from "@/admin/link-input";
 
 interface Props {
+  linkTargets: readonly LinkTarget[];
   name: string;
   field: Field;
   content: Draft["content"];
@@ -29,6 +31,7 @@ export function StructuredField(props: Props) {
   if (field.type !== "group" && field.type !== "array")
     return (
       <ContentField
+        linkTargets={props.linkTargets}
         name={name}
         field={{ ...field, label: title }}
         value={value as FieldValue}

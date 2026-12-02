@@ -1,6 +1,7 @@
 import { useAdminLanguage } from "@/admin/i18n";
 import { InlineCopy } from "@/admin/inline-copy";
 import { LibraryDialog } from "@/admin/library-dialog";
+import { LinkInput, type LinkTarget } from "@/admin/link-input";
 import { DateInput } from "@/admin/date-input";
 import { StatePanel } from "@/admin/state-panel";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
@@ -280,6 +281,7 @@ function ImageField({
 }
 
 interface ContentFieldProps {
+  linkTargets?: readonly LinkTarget[];
   disabled?: boolean;
   name: string;
   field: FieldDefinition;
@@ -292,6 +294,7 @@ interface ContentFieldProps {
 }
 
 export function ContentField({
+  linkTargets,
   disabled,
   name,
   field,
@@ -396,6 +399,17 @@ export function ContentField({
             </SelectGroup>
           </SelectContent>
         </Select>
+      ) : field.type === "link" ? (
+        <LinkInput
+          id={fieldId(name)}
+          value={typeof value === "string" ? value : ""}
+          targets={linkTargets ?? []}
+          disabled={disabled || loading}
+          required={field.required}
+          invalid={Boolean(error)}
+          describedBy={field.help ? fieldId(name) + "-help" : undefined}
+          onChange={onChange}
+        />
       ) : field.type === "url" ? (
         <InputGroup>
           <InputGroupAddon>
