@@ -121,8 +121,11 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
+const DialogClose = DialogPrimitive.Close;
+
 export {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
