@@ -1,7 +1,7 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
 <p align="center">A headless CMS for Next.js sites you build and hand over to clients.</p>
-<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT License</a></p>
+<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT</a></p>
 
 ## How It Works
 
@@ -74,4 +74,4 @@ Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnp
 
 ## License
 
-The CMS uses the [MIT License](LICENSE). The bundled Geist fonts use the [SIL Open Font License](fonts/license.txt).
+[MIT](LICENSE). Made by [7Ovr](https://7ovr.com/).
