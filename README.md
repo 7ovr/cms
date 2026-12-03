@@ -1,17 +1,57 @@
-<img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" />
+<p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
+<h1 align="center">7Ovr CMS</h1>
+<p align="center">A headless CMS for Next.js sites.</p>
 
-# 7Ovr CMS
+You define the pages, routes, and fields in TypeScript. Your clients edit copy, replace images, manage posts, and publish each language when it’s ready.
 
-A headless CMS for Next.js sites. Define the pages, routes, layouts, and editable fields in TypeScript. Give clients a place to edit copy, replace images, manage posts, and preview each translation before publishing.
+## Configure the Site
 
-## Add It to a Site
+Start with a Next.js 16 App Router site and PostgreSQL. Install the public release with `npm i @7ovr/cms`, or install a local build with `npm i <path-to-tarball>`.
 
-1. Install the latest public release with `npm i @7ovr/cms`. Before the first release, follow the [Local Install Instructions](docs/routing/next-integration.md#configure-the-site).
-2. In the site's `.env.local`, set `DATABASE_URL` and `SITE_URL`. Run `npx cms-credentials`. Keep the password in a password manager and add its `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` output to the environment. Run `npx cms-migrate`.
-3. Define fields in `src/lib/cms.ts`, mount the routes, and seed the first page. Follow the [Next.js Integration Guide](docs/routing/next-integration.md).
-4. Open `/admin`. **Save** keeps a draft. **Preview** shows the saved draft on the site. **Publish** asks for confirmation before going live.
+In the site's untracked `.env.local`, set `DATABASE_URL` to the PostgreSQL connection string and `SITE_URL` to the site's origin, such as `http://localhost:3000`. Run `npx cms-migrate` to create the CMS tables.
 
-Installed docs are in `node_modules/@7ovr/cms/docs/`. Start with `routing/next-integration.md`.
+Define the fields clients can edit in **`src/lib/cms.ts`**. This homepage has a heading and an optional search title in English and Polish.
+
+```ts
+import { createCms } from "@7ovr/cms/next";
+
+export const cms = createCms({
+  locales: ["en", "pl"],
+  defaultLocale: "en",
+  pages: {
+    home: {
+      title: { type: "text", localized: true, required: true },
+      seoTitle: { type: "text", localized: true },
+    },
+  },
+});
+```
+
+## Render a Published Page
+
+Use **`src/app/[[...cmsPath]]/page.tsx`** for the public route. If you already have `src/app/page.tsx`, move its UI into this route so only one page handles `/`.
+
+```tsx
+import { cms } from "../../lib/cms";
+
+type Props = PageProps<"/[[...cmsPath]]">;
+
+export const generateStaticParams = cms.staticParams;
+
+export async function generateMetadata({ params }: Props) {
+  const { content, alternates } = await cms.read(params, "pages", "home");
+  return { title: content.seoTitle || content.title, alternates };
+}
+
+export default async function Page({ params }: Props) {
+  const { content } = await cms.read(params, "pages", "home");
+  return <h1>{content.title}</h1>;
+}
+```
+
+**Make it live.** The route returns a 404 until its translation is published. Follow the [first publication walkthrough](docs/routing/next-integration.md#publish-the-first-translation) to generate editor credentials, mount the admin routes, and seed the homepage. In `/admin`, publish English at `/` and Polish at `/pl`.
+
+The full walkthrough also ships at `node_modules/@7ovr/cms/docs/routing/next-integration.md`.
 
 ## Work on the Package
 
