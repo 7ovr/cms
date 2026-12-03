@@ -64,8 +64,6 @@ export default async function Page({ params }: Props) {
 
 The route returns 404 until a translation is published. To go live, [mount the editor and publish the first translation](docs/routing/next-integration.md#4-mount-the-editor). English then serves at `/` and Polish at `/pl`.
 
-The guide also ships with the package at `node_modules/@7ovr/cms/docs/routing/next-integration.md`.
-
 ## Work on the CMS
 
 Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests.
