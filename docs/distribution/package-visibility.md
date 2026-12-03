@@ -1,7 +1,15 @@
-# Package Visibility
+# Publish to npm
 
-Keep the source in the private `7ovr/cms` repository and distribute releases as the public npm package `@7ovr/cms`.
+Publish `@7ovr/cms` from a clean checkout of the release commit. The GitHub repository can stay private. Use Node.js 26, pnpm, and a personal npm account with 2FA and publish access to the `7ovr` organization.
 
-## Acceptance Test
+1. Set a new version in `package.json` for each release. The first is `0.0.1`. Commit the version and release changes, verify CI passed for that commit, and check that `git status --short` is empty.
+2. Run `pnpm install --frozen-lockfile`, then `npm pack`. This builds the package and prints the tarball name. Use that filename in the commands below.
+3. Inspect the archive with `tar -tf 7ovr-cms-0.0.1.tgz`. Check the compiled entry points, migrations, docs, `LICENSE`, and `fonts/license.txt`. Install the tarball by absolute path in a clean Next.js test site and run `npx cms-migrate` against a disposable PostgreSQL database.
+4. Run `npm login --registry=https://registry.npmjs.org`, then `npm whoami --registry=https://registry.npmjs.org` to check the publishing identity.
+5. From the directory containing the tested tarball, publish that exact file and complete npm's authentication prompt:
 
-Install a published version in a clean project without private registry credentials.
+```sh
+npm publish ./7ovr-cms-0.0.1.tgz --access public --tag latest --registry=https://registry.npmjs.org
+```
+
+Verify `npm view @7ovr/cms dist-tags.latest --registry=https://registry.npmjs.org` reports the release version. In a fresh project without npm credentials, run `npm i @7ovr/cms`. Published versions are immutable. Use a new version for corrections. [npm Publishing Guide](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/)

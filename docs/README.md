@@ -20,7 +20,7 @@ Connect your site with the [Next.js Integration Guide](routing/next-integration.
 
 ## Run a Site
 
-- [Package Visibility](distribution/package-visibility.md) / [Development Database](development/database.md) / [Local Image Storage](media/local-development.md)
+- [Publish to npm](distribution/package-visibility.md) / [Development Database](development/database.md) / [Local Image Storage](media/local-development.md)
 - [Shared Editor Password](auth/shared-password.md) / [Sign-In Limits](auth/sign-in-limits.md) / [Password Rotation](auth/password-rotation.md)
 - [Back Up and Restore a Site](development/backup-and-restore.md)
 

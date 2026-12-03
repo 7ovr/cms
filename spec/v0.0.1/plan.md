@@ -22,4 +22,4 @@ Ship one TypeScript ESM package for developer-owned Next.js sites. The host defi
 - **Package**. CI installs the packed package in a clean consumer, checks types, and exercises the Next.js fixture against PostgreSQL.
 - **Tall Order kit**. The integration covers 21 public documents in English and Polish, plus the localized 404. Acceptance checks cover editing, private preview, publishing, and signed-out routes. The demo contact form is presentation-only.
 - **Before a hosted launch**. Verify a fresh install with the hosting manager's credentials. Rehearse restoring the database and media together. Rotate credentials and test old sessions on each deployment alias. [Backup and Restore](../../docs/development/backup-and-restore.md) / [Password Rotation](../../docs/auth/password-rotation.md)
-- **Before public npm release**. Verify scope access, distribution terms, and installation of `@7ovr/cms` from a clean project. [Package Visibility](../../docs/distribution/package-visibility.md)
+- **Public npm release**. Publish the tested tarball and verify installation from a clean project. [Publish to npm](../../docs/distribution/package-visibility.md)

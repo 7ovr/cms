@@ -2,9 +2,9 @@
 
 ## Configure the Site
 
-For this development build, run `pnpm pack` in the CMS checkout, then `pnpm add <path-to-tarball>` in your Next.js 16 App Router site. Once released, install with `pnpm add @7ovr/cms`.
+In your Next.js 16 App Router site, install the public release with `npm i @7ovr/cms`. For an unreleased build, run `pnpm install --frozen-lockfile` and `npm pack` in the CMS checkout, then `npm i <path-to-tarball>` in the site.
 
-In an untracked `.env.local` or the deployment environment, set `DATABASE_URL` to the site's PostgreSQL connection string and `SITE_URL` to its canonical origin, such as `http://localhost:3000`. Run `pnpm exec cms-migrate` from the site.
+In an untracked `.env.local` or the deployment environment, set `DATABASE_URL` to the site's PostgreSQL connection string and `SITE_URL` to its canonical origin, such as `http://localhost:3000`. Run `npx cms-migrate` from the site.
 
 Create `src/lib/cms.ts`. This server module defines the site's fields and provides public reads and editor handlers.
 
@@ -56,7 +56,7 @@ Export `cms.proxy` as `proxy` from `src/proxy.ts`, or compose it with an existin
 
 ## Publish the First Translation
 
-Run `pnpm exec cms-credentials` once. Save the generated password in a password manager and set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` from its output. Use an untracked `.env.local` or the hosting secret store. The editor uses `SITE_URL` unless `CMS_ORIGIN` specifies a separate editor origin. [Local Image Storage](../media/local-development.md)
+Run `npx cms-credentials` once. Save the generated password in a password manager and set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` from its output. Use an untracked `.env.local` or the hosting secret store. The editor uses `SITE_URL` unless `CMS_ORIGIN` specifies a separate editor origin. [Local Image Storage](../media/local-development.md)
 
 Mount these files under `src/app`. Import `cms` from your server module in each handler.
 
