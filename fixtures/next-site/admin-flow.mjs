@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-export async function checkAdmin(origin, password) {
+export async function checkAdmin(origin, password, publishWithRefreshFailure) {
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext();
@@ -163,27 +163,35 @@ export async function checkAdmin(origin, password) {
     }
     await page.setViewportSize({ width: 1280, height: 840 });
     await tabs.getByRole("tab", { name: /^Content\b/ }).click();
-    // Let the write reach PostgreSQL, then exercise the follow-up action for a
-    // committed publication whose invalidation failed.
     await page.route("**/api/cms/edit", async (route) => {
       const request = route.request();
       if (request.method() !== "POST" || request.postDataJSON().operation !== "publish")
         return route.continue();
-      const real = await route.fetch();
-      await route.fulfill({
-        response: real,
-        json: { revision: await real.json(), refreshPending: true },
-      });
+      const response = await publishWithRefreshFailure(
+        new Request(request.url(), {
+          method: "POST",
+          headers: await request.allHeaders(),
+          body: request.postData(),
+        }),
+      );
+      await route.fulfill({ status: response.status, json: await response.json() });
     });
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: "Publish", exact: true })
       .click();
-    await page.getByRole("button", { name: "Retry Polish refresh" }).click();
-    await page.getByText("Site refreshed", { exact: true }).waitFor();
+    const retry = page.getByRole("button", { name: "Retry From the editor / Polish refresh" });
+    await retry.waitFor();
+    const editorUrl = page.url();
+    await page.goto(origin + "/admin?collection=posts");
+    await page.reload();
+    await retry.click();
+    await retry.waitFor({ state: "hidden" });
+    await page.goto(editorUrl);
     await page.unroute("**/api/cms/edit");
     await staleTitle.fill("My pending edit");
+    await second.getByRole("button", { name: "Save", exact: true }).click();
     await second
       .getByRole("alert")
       .filter({ hasText: "Another editor changed this draft" })

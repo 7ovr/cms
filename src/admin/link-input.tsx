@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import {
   CheckIcon,
-  ChevronDownIcon,
   ChevronUpIcon,
   FileTextIcon,
   LinkIcon,
+  ListTreeIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react";
@@ -21,6 +21,8 @@ import {
   DialogDescription,
 } from "@/admin/ui/dialog";
 import { ClearFieldButton } from "@/admin/clear-field-button";
+import { Empty, EmptyTitle } from "@/admin/ui/empty";
+import { Separator } from "@/admin/ui/separator";
 import {
   InputGroup,
   InputGroupAddon,
@@ -55,22 +57,11 @@ export function LinkInput({
 }) {
   const { t } = useAdminLanguage();
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const urlInput = useRef<HTMLInputElement>(null);
   const selected = linkedEntryId(value);
-  const term = search.trim().toLocaleLowerCase();
-  const matches = targets.filter(({ title, path }) =>
-    (title + " " + path).toLocaleLowerCase().includes(term),
-  );
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setSearch("");
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <InputGroup>
         <InputGroupAddon>
           <LinkIcon aria-hidden="true" />
@@ -109,16 +100,19 @@ export function LinkInput({
               <XIcon />
             </InputGroupButton>
           )}
-          <DialogTrigger render={<InputGroupButton size="xs" disabled={disabled} />}>
-            {t("Choose page or post")}
-            <ChevronDownIcon aria-hidden="true" />
+          <DialogTrigger
+            aria-label={t("Choose page or post")}
+            title={t("Choose page or post")}
+            render={<InputGroupButton size="icon-xs" disabled={disabled} />}
+          >
+            <ListTreeIcon aria-hidden="true" />
           </DialogTrigger>
         </InputGroupAddon>
       </InputGroup>
       <DialogContent
         initialFocus={searchInput}
         showCloseButton={false}
-        className="max-h-[85dvh] grid-rows-[auto_auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-md"
+        className="max-h-[85dvh] grid-rows-[auto_auto_auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-lg"
       >
         <DialogHeader className="relative gap-1 border-b p-4 pr-12">
           <DialogTitle>{t("Choose page or post")}</DialogTitle>
@@ -139,62 +133,146 @@ export function LinkInput({
             <ChevronUpIcon aria-hidden="true" />
           </DialogClose>
         </DialogHeader>
-        <div className="p-3">
-          <InputGroup>
-            <InputGroupAddon>
-              <SearchIcon aria-hidden="true" />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={searchInput}
-              type="search"
-              className="min-w-0 pr-8 [&::-webkit-search-cancel-button]:appearance-none"
-              aria-label={t("Search pages and posts")}
-              placeholder={t("Search pages and posts")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+        <DestinationSearch
+          targets={targets}
+          selected={selected}
+          searchInput={searchInput}
+          onSelect={(target) => {
+            onChange("entry:" + target.id);
+            setOpen(false);
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const batchSize = 50;
+
+function observeResultOverflow(viewport: HTMLDivElement | null) {
+  if (!viewport?.firstElementChild) return;
+  const nativeFade = CSS.supports("animation-timeline", "scroll()");
+  const measureEdges = () => {
+    viewport.toggleAttribute("data-at-start", viewport.scrollTop <= 0);
+    viewport.toggleAttribute(
+      "data-at-end",
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1,
+    );
+  };
+  const measure = () => {
+    viewport.toggleAttribute("data-overflow", viewport.scrollHeight > viewport.clientHeight);
+    if (!nativeFade) measureEdges();
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(viewport);
+  observer.observe(viewport.firstElementChild);
+  measure();
+  if (!nativeFade) viewport.addEventListener("scroll", measureEdges, { passive: true });
+  return () => {
+    observer.disconnect();
+    viewport.removeEventListener("scroll", measureEdges);
+  };
+}
+
+function DestinationSearch({
+  targets,
+  selected,
+  searchInput,
+  onSelect,
+}: {
+  targets: readonly LinkTarget[];
+  selected?: string;
+  searchInput: React.RefObject<HTMLInputElement | null>;
+  onSelect: (target: LinkTarget) => void;
+}) {
+  const { t } = useAdminLanguage();
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(batchSize);
+  const term = search.trim().toLocaleLowerCase();
+  const matches: LinkTarget[] = [];
+  let hasMore = false;
+  for (const target of targets) {
+    if (term && !(target.title + " " + target.path).toLocaleLowerCase().includes(term)) continue;
+    if (matches.length === limit) {
+      hasMore = true;
+      break;
+    }
+    matches.push(target);
+  }
+  function updateSearch(value: string) {
+    setSearch(value);
+    setLimit(batchSize);
+  }
+  return (
+    <>
+      <div className="px-4 py-2">
+        <InputGroup>
+          <InputGroupAddon>
+            <SearchIcon aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            ref={searchInput}
+            type="search"
+            className="min-w-0 pr-8 [&::-webkit-search-cancel-button]:appearance-none"
+            aria-label={t("Search pages and posts")}
+            placeholder={t("Search pages and posts")}
+            value={search}
+            onChange={(event) => updateSearch(event.target.value)}
+          />
+          {search && (
+            <ClearFieldButton
+              field={t("Search pages and posts")}
+              className="right-0"
+              onClick={() => {
+                updateSearch("");
+                searchInput.current?.focus();
+              }}
             />
-            {search && (
-              <ClearFieldButton
-                field={t("Search pages and posts")}
-                className="right-0"
-                onClick={() => {
-                  setSearch("");
-                  searchInput.current?.focus();
-                }}
-              />
-            )}
-          </InputGroup>
-        </div>
-        <div className="grid max-h-[50dvh] gap-0.5 overflow-y-auto px-2 pb-2">
+          )}
+        </InputGroup>
+      </div>
+      <Separator />
+      <div
+        ref={observeResultOverflow}
+        className="min-h-0 max-h-[50dvh] overflow-y-auto scroll-fade-14 data-at-start:scroll-fade-t-0 data-at-end:scroll-fade-b-0 data-overflow:scroll-fade-y"
+      >
+        <div className="grid content-start p-1">
           {matches.map((target) => (
             <Button
               type="button"
-              className="h-auto justify-start gap-3 px-2 py-2 text-left"
+              size="sm"
+              className="min-w-0 justify-start gap-2 text-left pointer-coarse:min-h-11"
+              title={target.title + " / " + target.path}
               aria-pressed={target.id === selected}
               variant={target.id === selected ? "secondary" : "ghost"}
               key={target.id}
-              onClick={() => {
-                onChange("entry:" + target.id);
-                setOpen(false);
-              }}
+              onClick={() => onSelect(target)}
             >
               <FileTextIcon aria-hidden="true" className="text-muted-foreground" />
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate">{target.title}</span>
-                <span className="truncate font-mono text-xs font-normal text-muted-foreground">
-                  {target.path}
-                </span>
+              <span className="min-w-0 flex-1 truncate">{target.title}</span>
+              <span className="max-w-[48%] truncate font-mono text-xs font-normal text-muted-foreground">
+                {target.path}
               </span>
               {target.id === selected && <CheckIcon aria-hidden="true" />}
             </Button>
           ))}
           {!matches.length && (
-            <p role="status" className="px-2 py-5 text-center text-sm text-muted-foreground">
-              {t("No matching destinations")}
-            </p>
+            <Empty role="status">
+              <EmptyTitle>{t("No matching destinations")}</EmptyTitle>
+            </Empty>
+          )}
+          {hasMore && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setLimit(limit + batchSize)}
+            >
+              {t("Show more")}
+            </Button>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </>
   );
 }

@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { Client } from "pg";
-import { hashEditorPassword } from "@7ovr/cms/editor";
+import { hashEditorPassword, openEditor } from "@7ovr/cms/editor";
 import { migrate, openStore } from "@7ovr/cms/postgres";
 import { site } from "./site.mjs";
 import { checkAdmin } from "./admin-flow.mjs";
@@ -199,7 +199,20 @@ test("publishes a Polish draft and refreshes the public page independently of En
     const sitemap = await markup("/sitemap.xml");
     assert.ok(sitemap.includes("<loc>" + origin + "/en/news</loc>"));
     assert.ok(!sitemap.includes(origin + "/en/article"));
-    await checkAdmin(origin, password);
+    const failingEditor = openEditor(site, {
+      databaseUrl: database.href,
+      origin,
+      passwordHash: env.CMS_ADMIN_PASSWORD_HASH,
+      secret: env.BETTER_AUTH_SECRET,
+      onPublished() {
+        throw new Error("Refresh unavailable");
+      },
+    });
+    try {
+      await checkAdmin(origin, password, failingEditor.adminHandler);
+    } finally {
+      await failingEditor.close();
+    }
   } finally {
     server.kill();
     await stopped;

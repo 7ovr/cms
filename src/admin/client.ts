@@ -2,7 +2,11 @@ import type { SiteConfig } from "@/schema";
 import type { openStore } from "@/postgres/index";
 
 export type Row = Awaited<ReturnType<ReturnType<typeof openStore>["listEntries"]>>[number];
-export type Catalog = { site: SiteConfig; entries: Row[] };
+export type Catalog = {
+  site: SiteConfig;
+  entries: Row[];
+  pendingRefreshes: Awaited<ReturnType<ReturnType<typeof openStore>["listPendingRefreshes"]>>;
+};
 export type Kind = "pages" | "posts";
 export type PublicationState = "Not started" | "Draft" | "Published" | "Changed";
 export const endpoint = "/api/cms/edit";

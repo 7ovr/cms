@@ -65,6 +65,14 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       throw new Error("Unknown model: " + model);
     return definitions[model];
   }
+  async function queueRefresh(client: PoolClient, key: string[], token?: string) {
+    if (token)
+      await client.query(
+        `INSERT INTO cms_pending_refreshes(entry_id,scope,token) VALUES ($1,$2,$3)
+       ON CONFLICT (entry_id,scope) DO UPDATE SET token=excluded.token`,
+        [...key, token],
+      );
+  }
   async function withLockedDraft<T>(
     scope: Scope,
     expected: number,
@@ -183,6 +191,32 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
     matchPath,
     routesForPath: (input: string) => lookupRoutes(input, true),
     reconcileRoutes: (apply = false) => reconcileRoutes(pool, config, apply),
+    async listPendingRefreshes() {
+      return (
+        await pool.query<Scope & { title: string }>(
+          `SELECT p.entry_id AS "entryId",nullif(p.scope,'') AS locale,
+          coalesce(nullif(d.content->>'title',''),nullif(d.path,''),e.model) AS title
+         FROM cms_pending_refreshes p JOIN cms_entries e ON e.id=p.entry_id
+         LEFT JOIN cms_drafts d ON d.entry_id=p.entry_id AND d.scope=coalesce(nullif(p.scope,''),$1)
+         ORDER BY e.model,p.entry_id,p.scope`,
+          [config.defaultLocale],
+        )
+      ).rows;
+    },
+    async pendingRefreshToken(scope: Scope) {
+      return (
+        await pool.query<{ token: string }>(
+          "SELECT token FROM cms_pending_refreshes WHERE entry_id=$1 AND scope=$2",
+          [scope.entryId, scope.locale ?? ""],
+        )
+      ).rows[0]?.token;
+    },
+    async completeRefresh(scope: Scope, token: string) {
+      await pool.query(
+        "DELETE FROM cms_pending_refreshes WHERE entry_id=$1 AND scope=$2 AND token=$3",
+        [scope.entryId, scope.locale ?? "", token],
+      );
+    },
     async listEntries() {
       return (
         await pool.query<{
@@ -261,7 +295,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       return rows[0].id;
     },
     deleteEntry,
-    async trashPost(entryId: string) {
+    async trashPost(entryId: string, refreshToken?: string) {
       await transaction(pool, async (client) => {
         const entry = await client.query(
           "SELECT id FROM cms_entries WHERE id=$1 AND kind='posts' AND model=ANY($2::text[]) AND deleted_at IS NULL FOR UPDATE",
@@ -275,6 +309,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
           [entryId],
         );
         await client.query("UPDATE cms_entries SET deleted_at=now() WHERE id=$1", [entryId]);
+        await queueRefresh(client, [entryId, ""], refreshToken);
       });
     },
     async listTrashedPosts(locale: string, offset: number) {
@@ -353,7 +388,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
         },
       );
     },
-    publish(scope: Scope, expected: number) {
+    publish(scope: Scope, expected: number, refreshToken?: string) {
       return withLockedDraft(scope, expected, async (client, key, fields, draft, hostPage) => {
         await lockRoutes(client);
         if (!draft) throw new Error("Missing draft");
@@ -411,6 +446,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
             "DELETE FROM cms_route_redirects WHERE cms_path_key(source_path)=cms_path_key($1)",
             [publicPath],
           );
+        await queueRefresh(client, key, refreshToken);
         return revision;
       });
     },
@@ -442,7 +478,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
       if (row) validatePublishedFields(fields, row.content);
       return (row?.content as ContentValues<Extract<NonNullable<C["pages"]>[M], Fields>>) ?? null;
     },
-    unpublish(scope: Scope, expected: number) {
+    unpublish(scope: Scope, expected: number, refreshToken?: string) {
       if (!scope.locale) throw new Error("Choose a translation to unpublish");
       return withLockedDraft(scope, expected, async (client, key) => {
         await lockRoutes(client);
@@ -457,6 +493,7 @@ export function openStore<const C extends SiteConfig>(site: C, url: string) {
           key,
         );
         if (!result.rowCount) throw new Error("Translation is not published");
+        await queueRefresh(client, key, refreshToken);
         return expected + 1;
       });
     },

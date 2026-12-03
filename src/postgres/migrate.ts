@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { connect, transaction } from "@/postgres/connection";
 
-const migrations = ["001-initial.sql", "002-trash-media.sql"];
+const migrations = ["001-initial.sql", "002-trash-media.sql", "003-pending-refreshes.sql"];
 
 export async function migrate(url: string): Promise<void> {
   const pool = connect(url);

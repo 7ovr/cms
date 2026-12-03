@@ -116,7 +116,6 @@ type ScopeKey = "local" | "shared";
 type Drafts = Record<ScopeKey, Draft | null>;
 type Pending =
   | "save"
-  | "autosave"
   | "publish"
   | "publish-shared"
   | "restore"
@@ -269,7 +268,6 @@ function ScopeEditor(props: ScopeEditorProps) {
   const [draftAttempt, setDraftAttempt] = useState(0);
   const [draftError, setDraftError] = useState("");
   const [historyScope, setHistoryScope] = useState<ScopeKey>("local");
-  const [refreshPending, setRefreshPending] = useState<ScopeKey[]>([]);
   const [differences, setDifferences] = useState<(Difference & { scope: ScopeKey })[]>([]);
   const [saved, setSaved] = useState(0);
   const [tabError, setTabError] = useState("");
@@ -285,8 +283,6 @@ function ScopeEditor(props: ScopeEditorProps) {
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const running = useRef(false);
-  const backgroundSave = useRef<Promise<void> | null>(null);
-  const [autosaveFailed, setAutosaveFailed] = useState(false);
   const [uploading, setUploading] = useState("");
 
   useEffect(() => {
@@ -382,31 +378,6 @@ function ScopeEditor(props: ScopeEditorProps) {
   const localDirty = localChanges.length > 0;
   const sharedDirty = sharedChanges.length > 0;
   const dirty = localDirty || sharedDirty;
-  useEffect(() => {
-    if (
-      !dirty ||
-      props.busy ||
-      props.leaving ||
-      conflict ||
-      differences.length ||
-      autosaveFailed ||
-      pathDialogOpen ||
-      publishScope
-    )
-      return;
-    const timer = window.setTimeout(() => saveDraft(true), 2000);
-    return () => window.clearTimeout(timer);
-  }, [
-    drafts,
-    dirty,
-    props.busy,
-    props.leaving,
-    conflict,
-    differences.length,
-    autosaveFailed,
-    pathDialogOpen,
-    publishScope,
-  ]);
   useEffect(() => props.setDirty(dirty), [dirty]);
   useEffect(() => () => props.setDirty(false), []);
 
@@ -431,6 +402,7 @@ function ScopeEditor(props: ScopeEditorProps) {
         if (
           !pathDialogOpen &&
           !publishScope &&
+          !props.leaving &&
           dirty &&
           !props.busy &&
           !conflict &&
@@ -465,7 +437,6 @@ function ScopeEditor(props: ScopeEditorProps) {
   }
 
   function edit(key: ScopeKey, name: string, value: unknown) {
-    setAutosaveFailed(false);
     setDrafts((current) => {
       const draft = current?.[key];
       if (!current || !draft) return current;
@@ -476,7 +447,6 @@ function ScopeEditor(props: ScopeEditorProps) {
   }
 
   function editPath(value: string) {
-    setAutosaveFailed(false);
     setDrafts((current) =>
       current?.local ? { ...current, local: { ...current.local, path: value || null } } : current,
     );
@@ -493,14 +463,12 @@ function ScopeEditor(props: ScopeEditorProps) {
     setNotice("");
     try {
       await action();
-      setAutosaveFailed(false);
     } catch (error) {
-      if (kind === "autosave" || kind === "save") setAutosaveFailed(true);
       const fieldError = fieldErrorFor(error);
       if (fieldError) {
         setErrors((current) => ({ ...current, [fieldError[0]]: fieldError[1] }));
         setNotice(t("Fix the highlighted fields."));
-        if (kind !== "autosave") focusField(fieldError[0]);
+        focusField(fieldError[0]);
       } else if (error instanceof RequestError && error.status === 409) setConflict(true);
       else props.report(error);
     } finally {
@@ -555,18 +523,13 @@ function ScopeEditor(props: ScopeEditorProps) {
   }
 
   function save() {
-    saveDraft(false);
-  }
-
-  function saveDraft(automatic: boolean) {
     if (!drafts || conflict || differences.length) return;
-    const request = run(automatic ? "autosave" : "save", async () => {
+    void run("save", async () => {
       await persist(drafts);
       setSaved((value) => value + 1);
-      if (!automatic) setNotice(t("Draft saved"));
+      setNotice(t("Draft saved"));
       await props.refresh();
     });
-    if (automatic) backgroundSave.current = request;
   }
 
   function publish() {
@@ -578,7 +541,7 @@ function ScopeEditor(props: ScopeEditorProps) {
         scope: scopeFor("local"),
         revision: next.local!.revision,
       });
-      const revision = published(result, "local");
+      const revision = typeof result === "number" ? result : result.revision;
       setBaseline((value) => ({ ...value, local: { ...value.local!, revision } }));
       setDrafts((value) =>
         value?.local ? { ...value, local: { ...value.local, revision } } : value,
@@ -598,7 +561,7 @@ function ScopeEditor(props: ScopeEditorProps) {
         scope: scopeFor("shared"),
         revision: next.shared!.revision,
       });
-      const revision = published(result, "shared");
+      const revision = typeof result === "number" ? result : result.revision;
       setBaseline((value) => ({ ...value, shared: { ...value.shared!, revision } }));
       setDrafts((value) =>
         value?.shared ? { ...value, shared: { ...value.shared, revision } } : value,
@@ -609,10 +572,8 @@ function ScopeEditor(props: ScopeEditorProps) {
     });
   }
 
-  async function upload(key: ScopeKey, name: string, file: File) {
-    if (pending === "autosave") await backgroundSave.current;
-    else if (props.busy) return;
-    if (running.current) return;
+  function upload(key: ScopeKey, name: string, file: File) {
+    if (props.busy || running.current) return;
     const replacing = fieldValue(drafts?.[key]?.content ?? {}, name);
     setUploading(name);
     void run("upload", async () => {
@@ -663,13 +624,6 @@ function ScopeEditor(props: ScopeEditorProps) {
     });
   }
 
-  function published(result: number | { revision: number; refreshPending: true }, key: ScopeKey) {
-    setRefreshPending((current) => [
-      ...current.filter((item) => item !== key),
-      ...(typeof result === "number" ? [] : [key]),
-    ]);
-    return typeof result === "number" ? result : result.revision;
-  }
   function reconcile(keep: boolean) {
     if (!drafts) return;
     const action = () =>
@@ -721,7 +675,7 @@ function ScopeEditor(props: ScopeEditorProps) {
         scope: scopeFor("local"),
         revision: drafts.local!.revision,
       });
-      const revision = published(result, "local");
+      const revision = typeof result === "number" ? result : result.revision;
       setBaseline((current) => ({ ...current, local: { ...current.local!, revision } }));
       setDrafts((current) => current && { ...current, local: { ...current.local!, revision } });
       setSaved((value) => value + 1);
@@ -771,7 +725,7 @@ function ScopeEditor(props: ScopeEditorProps) {
   const origin = typeof window === "undefined" ? "https://example.com" : window.location.origin;
   const statusText = loading
     ? t("Loading document")
-    : pending === "save" || pending === "autosave"
+    : pending === "save"
       ? t("Saving…")
       : pending === "publish" || pending === "publish-shared"
         ? t("Publishing…")
@@ -790,10 +744,7 @@ function ScopeEditor(props: ScopeEditorProps) {
       ? [{ label: t("Unpublish {{language}}", { language }), icon: EyeOffIcon, run: unpublish }]
       : []),
   ];
-  const editLocked =
-    loading ||
-    (props.busy && pending !== "upload" && pending !== "autosave") ||
-    differences.length > 0;
+  const editLocked = loading || (props.busy && pending !== "upload") || differences.length > 0;
   const saveStatus = (
     <Badge
       role="status"
@@ -1083,29 +1034,6 @@ function ScopeEditor(props: ScopeEditorProps) {
             </div>
           </StatePanel>
         ))}
-        {refreshPending.map((key) => (
-          <StatePanel
-            key={key}
-            role="alert"
-            title={t("Publication updated. Site refresh pending.")}
-            description={t("The public site may still show its previous version.")}
-          >
-            <Button
-              disabled={props.busy}
-              onClick={() =>
-                void run("refresh", async () => {
-                  await post({ operation: "refresh", scope: scopeFor(key) });
-                  setRefreshPending((current) => current.filter((item) => item !== key));
-                  setNotice(t("Site refreshed"));
-                })
-              }
-            >
-              {t("Retry {{scope}} refresh", {
-                scope: key === "shared" ? t("Shared fields") : language,
-              })}
-            </Button>
-          </StatePanel>
-        ))}
         <TabsContent value="content" className="mt-0 xl:min-h-0">
           <div className="grid items-stretch lg:grid-cols-[minmax(0,1fr)_17rem] xl:h-full xl:grid-rows-[minmax(0,1fr)]">
             <div className="flex min-h-0 min-w-0 flex-col px-4 py-6 md:px-8 xl:p-0">
@@ -1266,7 +1194,9 @@ function ScopeEditor(props: ScopeEditorProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("Publish {{title}}?", { title })}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("Are you sure you want to publish “{{title}}”?", { title })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {publishScope === "shared"
                 ? t("The shared fields will go live across all published translations.")

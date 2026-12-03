@@ -58,6 +58,7 @@ import {
   api,
   endpoint,
   label,
+  languageName,
   message,
   post,
   RequestError,
@@ -780,6 +781,36 @@ function Workspace({
               </PopoverContent>
             </Popover>
           </header>
+          {catalog.pendingRefreshes?.length > 0 && (
+            <StatePanel
+              role="alert"
+              title={t("Publication updated. Site refresh pending.")}
+              description={t("The public site may still show its previous version.")}
+            >
+              <div className="flex max-h-32 flex-wrap justify-center gap-2 overflow-y-auto">
+                {catalog.pendingRefreshes.map(({ entryId, locale, title }) => (
+                  <Button
+                    key={entryId + "/" + (locale ?? "")}
+                    size="sm"
+                    disabled={busy || login}
+                    onClick={() =>
+                      void run(async () => {
+                        await post({ operation: "refresh", scope: { entryId, locale } });
+                        await refresh(false);
+                      })
+                    }
+                  >
+                    {t("Retry {{scope}} refresh", {
+                      scope:
+                        title +
+                        " / " +
+                        (locale ? languageName(locale, uiLanguage) : t("All languages")),
+                    })}
+                  </Button>
+                ))}
+              </div>
+            </StatePanel>
+          )}
           {error && (
             <div className="px-4 pt-4 md:px-8">
               <StatePanel
@@ -836,15 +867,11 @@ function Workspace({
               onUnpublish={(entryId, locale, revision) =>
                 void run(async () => {
                   try {
-                    const result = await post<number | { refreshPending: boolean }>({
+                    await post({
                       operation: "unpublish",
                       scope: { entryId, locale },
                       revision,
                     });
-                    if (typeof result === "object" && result.refreshPending)
-                      setError(
-                        t("Translation unpublished. The site cache could not be refreshed."),
-                      );
                   } finally {
                     await refresh();
                   }
@@ -852,13 +879,11 @@ function Workspace({
               }
               onDelete={(id) =>
                 void run(async () => {
-                  const result = await post<{ refreshPending: boolean }>({
+                  await post({
                     operation: "deletePost",
                     entryId: id,
                   });
                   await refresh();
-                  if (result.refreshPending)
-                    setError(t("Post moved to Trash. The site cache could not be refreshed."));
                 })
               }
               list={list}

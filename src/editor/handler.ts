@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { RevisionConflict, type openStore } from "@/postgres/index";
 import type { Fields, SiteConfig } from "@/schema";
 import type { Scope, Snapshot } from "@/postgres/index";
@@ -64,10 +65,11 @@ export async function unpublishPost(
   store: ReturnType<typeof openStore>,
   scope: Scope,
   revision: number,
+  refreshToken?: string,
 ) {
   if ((await store.readPublishedDocument(scope))?.kind !== "posts")
     throw new EditorAccessError(403);
-  return store.unpublish(scope, revision);
+  return store.unpublish(scope, revision, refreshToken);
 }
 
 export function createAdminHandler(
@@ -77,9 +79,11 @@ export function createAdminHandler(
   upload: (request: Request) => Promise<unknown>,
   onPublished?: EditorOptions["onPublished"],
 ) {
-  async function refresh(scope: Scope) {
+  async function refresh(scope: Scope, token?: string) {
     try {
+      if (token && !onPublished) return false;
       await onPublished?.(scope);
+      if (token) await store.completeRefresh(scope, token);
       return true;
     } catch (error) {
       console.error("CMS publication cache refresh failed", scope, error);
@@ -111,9 +115,14 @@ export function createAdminHandler(
           const media = await store.readMedia(z.uuid().parse(query.get("id")));
           return media ? json(media) : json({ error: "Image unavailable." }, 404);
         }
-        if (view === "entries")
+        if (view === "entries") {
+          const [entries, pendingRefreshes] = await Promise.all([
+            store.listEntries(),
+            store.listPendingRefreshes(),
+          ]);
           return json({
-            entries: await store.listEntries(),
+            entries,
+            pendingRefreshes,
             site: {
               locales: config.locales,
               defaultLocale: config.defaultLocale,
@@ -123,6 +132,7 @@ export function createAdminHandler(
               hostPages: config.hostPages ?? [],
             },
           });
+        }
         const target = scope.parse({
           entryId: query.get("entryId"),
           locale: query.get("locale") || null,
@@ -140,8 +150,11 @@ export function createAdminHandler(
       )
         throw new EditorAccessError(403);
       if (input.operation === "deletePost") {
-        await store.trashPost(input.entryId);
-        return json({ refreshPending: !(await refresh({ entryId: input.entryId, locale: null })) });
+        const token = onPublished && randomUUID();
+        await store.trashPost(input.entryId, token);
+        return json({
+          refreshPending: !(await refresh({ entryId: input.entryId, locale: null }, token)),
+        });
       }
       if (input.operation === "recoverPost") {
         await store.recoverPost(input.entryId);
@@ -162,15 +175,16 @@ export function createAdminHandler(
           }),
         );
       if (input.operation === "refresh") {
-        return (await refresh(input.scope))
+        return (await refresh(input.scope, await store.pendingRefreshToken(input.scope)))
           ? json(null)
           : json({ error: "The site cache could not be refreshed. Try again." }, 503);
       }
+      const token = onPublished && randomUUID();
       const published =
         input.operation === "unpublish"
-          ? await unpublishPost(store, input.scope, input.revision)
-          : await store.publish(input.scope, input.revision);
-      return (await refresh(input.scope))
+          ? await unpublishPost(store, input.scope, input.revision, token)
+          : await store.publish(input.scope, input.revision, token);
+      return (await refresh(input.scope, token))
         ? json(published)
         : json({ revision: published, refreshPending: true });
     } catch (error) {

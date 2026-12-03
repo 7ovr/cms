@@ -1,8 +1,6 @@
 # Publication Refresh
 
-The refresh callback runs after the database commit. If refresh fails after publishing, use **Retry refresh** in the open editor. The publication is already saved. Retrying preserves drafts and history.
-
-The planned recovery flow also stores pending refreshes for publish, unpublish, and move-to-Trash in the same transaction as the change. This will allow a retry from the collection list after a reload or server restart.
+Publish, unpublish, and move-to-Trash record pending refreshes in the same transaction as the change. The refresh callback runs after commit. If it fails, retry from the workspace, even after a reload or server restart. Retrying preserves drafts and publication history.
 
 ## Acceptance Test
 

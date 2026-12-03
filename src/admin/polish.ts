@@ -7,6 +7,7 @@ export const polish = {
   "Choose a published destination for this language.":
     "Wybierz stronę lub wpis opublikowany w tym języku.",
   "Search pages and posts": "Szukaj stron i wpisów",
+  "Show more": "Pokaż więcej",
   "No matching destinations": "Brak pasujących stron lub wpisów",
   "Enter a web address, a site path, or a fragment.":
     "Wpisz adres internetowy, ścieżkę strony lub odnośnik z #.",
@@ -175,6 +176,7 @@ export const polish = {
   "Site refreshed": "Odświeżono witrynę",
   "No translated content fields": "Brak pól do tłumaczenia",
   "Shared fields": "Pola wspólne",
+  "All languages": "Wszystkie języki",
   "One value for every language. Publishing them updates all live translations.":
     "Jedna wartość dla wszystkich języków. Publikacja aktualizuje wszystkie opublikowane tłumaczenia.",
   "Publish shared fields": "Opublikuj wspólne pola",
@@ -202,7 +204,7 @@ export const polish = {
   Apply: "Zastosuj",
   "Set the path for the {{language}} draft.":
     "Ustaw ścieżkę szkicu dla wybranej wersji językowej ({{language}}).",
-  "Publish {{title}}?": "Opublikować {{title}}?",
+  "Are you sure you want to publish “{{title}}”?": "Czy na pewno chcesz opublikować „{{title}}”?",
   "The shared fields will go live across all published translations.":
     "Pola wspólne zostaną opublikowane we wszystkich dostępnych tłumaczeniach.",
   "The {{language}} draft will go live on your site.":

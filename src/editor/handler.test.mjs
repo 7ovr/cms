@@ -19,7 +19,7 @@ test("the editor catalog includes nested definitions and row options", async () 
   };
   const handler = createAdminHandler(
     { locales: ["en"], defaultLocale: "en", pages: { project } },
-    { listEntries: async () => [] },
+    { listEntries: async () => [], listPendingRefreshes: async () => [] },
     async () => {},
   );
   const response = await handler(new Request("https://studio.example/api/cms/edit"));
@@ -32,12 +32,20 @@ test("a refresh retry keeps the committed revision and never republishes", async
   let publications = 0;
   let refreshes = 0;
   let authorized = 0;
+  let pending;
   const handler = createAdminHandler(
     {},
     {
-      publish: async () => {
+      publish: async (_scope, _expected, token) => {
         publications++;
+        pending = token;
         return 5;
+      },
+      pendingRefreshToken: async () => pending,
+      completeRefresh: async (_scope, token) => {
+        assert.ok(token);
+        assert.equal(token, pending);
+        pending = undefined;
       },
     },
     async () => {
@@ -60,7 +68,9 @@ test("a refresh retry keeps the committed revision and never republishes", async
   assert.equal(commit.status, 200);
   assert.deepEqual(await commit.json(), { revision: 5, refreshPending: true });
   assert.equal((await send({ operation: "refresh" })).status, 503);
+  assert.ok(pending);
   assert.equal((await send({ operation: "refresh" })).status, 200);
+  assert.equal(pending, undefined);
   assert.equal(publications, 1);
   assert.equal(authorized, 3);
   assert.equal(logs.mock.callCount(), 2);

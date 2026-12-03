@@ -46,11 +46,14 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
     shared = { entryId, locale: null };
   const path = "/services-" + randomUUID();
   await store.saveDraft(pl, 0, { content: { title: "A" }, path });
-  await assert.rejects(store.publish(pl, 1), /required/);
+  await assert.rejects(store.publish(pl, 1, randomUUID()), /required/);
+  assert.deepEqual(await store.listPendingRefreshes(), []);
   await store.saveDraft(shared, 0, { content: { price: 70 }, path: null });
   await store.publish(shared, 1);
   await store.saveDraft(en, 0, { content: { title: "English draft" }, path });
-  await store.publish(pl, 1);
+  const initialRefresh = randomUUID();
+  await store.publish(pl, 1, initialRefresh);
+  assert.deepEqual(await store.listPendingRefreshes(), [{ ...pl, title: "A" }]);
   const typed = { store, model: "pages.services", origin: "https://example.com" };
   assert.deepEqual((await read(path, typed)).content, { title: "A", price: 70 });
   const overlapping = openStore({ ...config, posts: { services: config.pages.services } }, url);
@@ -58,6 +61,14 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   const postId = await overlapping.createEntry("posts", "services");
   await overlapping.deletePage(postId);
   assert.ok((await overlapping.listEntries()).some((row) => row.id === postId));
+  const trashRefresh = randomUUID();
+  await overlapping.trashPost(postId, trashRefresh);
+  assert.ok(
+    (await overlapping.listPendingRefreshes()).some(
+      (row) => row.entryId === postId && row.locale === null,
+    ),
+  );
+  await overlapping.completeRefresh({ entryId: postId, locale: null }, trashRefresh);
   await overlapping.deleteEntry("posts", postId);
   assert.ok(!(await overlapping.listEntries()).some((row) => row.id === postId));
   assert.deepEqual(await read(path, { ...typed, store: overlapping, model: "posts.services" }), {
@@ -86,7 +97,12 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   );
   assert.equal(edits.filter((e) => e.status === "fulfilled").length, 1);
   assert.ok(edits.find((e) => e.status === "rejected").reason instanceof RevisionConflict);
-  await store.publish(pl, 3);
+  const newerRefresh = randomUUID();
+  await store.publish(pl, 3, newerRefresh);
+  await store.completeRefresh(pl, initialRefresh);
+  assert.equal(await store.pendingRefreshToken(pl), newerRefresh);
+  await store.completeRefresh(pl, newerRefresh);
+  assert.deepEqual(await store.listPendingRefreshes(), []);
   const before = await store.readPublished(pl);
   await store.restoreDraft(pl, 4, 2);
   assert.deepEqual(await store.readPublished(pl), before);
@@ -180,7 +196,9 @@ test("Postgres publishes and restores one scope atomically", { skip: !databaseUr
   assert.equal(await renamedConfig.readHostPage("navigation", "pl"), null);
   assert.equal((await renamedConfig.publishedRoutes()).paths.length, 2);
   assert.equal((await renamedConfig.readPreviewDocument(globalScope)).kind, "pages");
-  await renamedConfig.unpublish(globalScope, 2);
+  const withdrawalRefresh = randomUUID();
+  await renamedConfig.unpublish(globalScope, 2, withdrawalRefresh);
+  assert.equal(await renamedConfig.pendingRefreshToken(globalScope), withdrawalRefresh);
   assert.equal(await renamedConfig.readHostPage("navigation", "en"), null);
   assert.equal((await renamedConfig.history(globalScope)).length, 1);
   await assert.rejects(renamedConfig.unpublish(pl, 2), RevisionConflict);
