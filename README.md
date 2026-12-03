@@ -1,7 +1,7 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
 <p align="center">A headless CMS for Next.js sites you build and hand over to clients.</p>
-<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/docs/routing/next-integration.md">Next.js Guide</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/docs/README.md">Documentation</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/LICENSE">MIT</a></p>
 
 ## How It Works
 
@@ -11,7 +11,7 @@
 
 ## Quick Start
 
-Start with a Next.js 16 App Router site and PostgreSQL. The examples use `@/lib/cms` for your site's CMS module and assume `@/*` maps to `./src/*`. Use your project's alias and layout.
+Start with a Next.js 16 App Router site, PostgreSQL, and Node.js 22.18 or later for the setup scripts. The examples use `@/lib/cms` for your site's CMS module and assume `@/*` maps to `./src/*`. Use your project's alias and layout.
 
 ```sh
 npm i @7ovr/cms
@@ -38,8 +38,6 @@ export const cms = createCms({
 });
 ```
 
-Keep this file free of `@/` imports. Node scripts such as the seed script and `cms-routes` load it directly, and Node does not read TypeScript path aliases.
-
 ### Render a Published Page
 
 Serve public pages from `src/app/[[...cmsPath]]/page.tsx`. If the site has `src/app/page.tsx`, move its UI into this route and delete it so only one route handles `/`.
@@ -62,14 +60,8 @@ export default async function Page({ params }: Props) {
 }
 ```
 
-The route returns 404 until a translation is published. To go live, [mount the editor and publish the first translation](docs/routing/next-integration.md#4-mount-the-editor). English then serves at `/` and Polish at `/pl`.
-
-## Work on the CMS
-
-Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests.
-
-[Contributor Docs](docs/README.md#work-on-the-cms)
+The route returns 404 until a translation is published. For redirects, a sitemap, and the editor, follow the [Next.js integration guide](https://app.unpkg.com/@7ovr/cms/files/docs/routing/next-integration.md). English then serves at `/` and Polish at `/pl`.
 
 ## License
 
-[MIT](LICENSE). Made by [7Ovr](https://7ovr.com/).
+[MIT](https://app.unpkg.com/@7ovr/cms/files/LICENSE). Made by [7Ovr](https://7ovr.com/).

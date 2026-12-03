@@ -41,7 +41,7 @@ export const cms = createCms({
 });
 ```
 
-Next.js files import this module as `@/lib/cms`. Node scripts, including the seed script below and `cms-routes`, load it directly, and Node does not read TypeScript path aliases. Keep `src/lib/cms.ts` free of `@/` imports. If it imports other site files, use relative paths ending in `.ts` and enable `allowImportingTsExtensions` in `tsconfig.json`.
+Next.js files import this module as `@/lib/cms`. Node scripts, including the seed script below and `cms-routes`, load it directly. Keep the module on the server and use Node-compatible imports. For other site files, use relative paths ending in `.ts` and enable `allowImportingTsExtensions` in `tsconfig.json`.
 
 ## 3. Render Published Pages
 
@@ -69,26 +69,65 @@ export default async function Page({ params }: Props) {
 }
 ```
 
-`cms.read` accepts route params or a literal pathname. Reads for the same path and model share work within a server render. Missing translations and model mismatches return 404. To serve several models from one route, use `cms.resolve(params)` and switch on `kind` and `model`. List posts with `cms.paths("posts")`. Set `<html lang>` from the resolved locale. [Read Published Content by Path](../publishing/read-by-path.md) / [Host-Rendered Pages](../publishing/host-rendered-pages.md)
+`cms.read` accepts route params or a literal pathname. Reads for the same path and model share work within a server render. Missing translations and model mismatches return 404. To serve several models from one route, use `cms.resolve(params)` and switch on `kind` and `model`. List posts with `cms.paths("posts")`. [Read Published Content by Path](../publishing/read-by-path.md) / [Host-Rendered Pages](../publishing/host-rendered-pages.md)
 
-Add published redirects and the sitemap:
+Enable published redirects in `src/proxy.ts`, or call `cms.proxy` from your existing proxy. Exclude your site's static asset prefixes from the matcher.
 
-- `src/proxy.ts`: `export const proxy = cms.proxy;`, or call it from an existing proxy. It follows renamed paths, keeps query strings, and skips `/api`, `/admin`, and `/_next`.
-- `src/app/sitemap.ts`: `export default cms.sitemap;` for a CMS-only sitemap.
+```ts
+import { cms } from "@/lib/cms";
 
-[Public Path Uniqueness](public-path-uniqueness.md) / [Renamed Slugs](renamed-slugs.md)
+export const proxy = cms.proxy;
+export const config = {
+  matcher: ["/((?!api/|admin(?:/|$)|_next/|sitemap\\.xml$|robots\\.txt$|favicon\\.ico$).*)"],
+};
+```
+
+For a CMS-only sitemap, create `src/app/sitemap.ts`:
+
+```ts
+import { cms } from "@/lib/cms";
+
+export default cms.sitemap;
+```
+
+[Public Path Uniqueness](public-urls.md#public-path-uniqueness) / [Renamed Slugs](public-urls.md#renamed-slugs)
 
 ## 4. Mount the Editor
 
-Run `npx cms-credentials` once. Save the generated password in a password manager, and set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` from its output in `.env.local` or the hosting secret store. The editor runs on `SITE_URL` unless `CMS_ORIGIN` names a separate editor origin.
+Run `npx cms-credentials` once. Save the generated password in a password manager, and set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` from its output in `.env.local` or the hosting secret store. Open the editor using the exact scheme, hostname, and port in `SITE_URL`, such as `http://localhost:3000/admin`. With a separate editor origin, set `CMS_ORIGIN` and use that address for the editor and its API routes.
 
-Add these files under `src/app`, importing `cms` from `@/lib/cms` in each handler:
+Create the editor page and its two route handlers.
 
-| File                              | Export                                                                                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin/page.tsx`                  | Render `<Admin />` from `@7ovr/cms/admin` and import `@7ovr/cms/admin.css`. Set `metadata.robots` to `{ index: false, follow: false }`. |
-| `api/cms/auth/[...path]/route.ts` | `GET` and `POST` as `cms.authHandler`                                                                                                   |
-| `api/cms/edit/route.ts`           | `GET` and `POST` as `cms.adminHandler`                                                                                                  |
+`src/app/admin/page.tsx`
+
+```tsx
+import { Admin } from "@7ovr/cms/admin";
+import "@7ovr/cms/admin.css";
+
+export const metadata = { robots: { index: false, follow: false } };
+
+export default function AdminPage() {
+  return <Admin />;
+}
+```
+
+`src/app/api/cms/auth/[...path]/route.ts`
+
+```ts
+import { cms } from "@/lib/cms";
+
+export const GET = cms.authHandler;
+export const POST = cms.authHandler;
+```
+
+`src/app/api/cms/edit/route.ts`
+
+```ts
+import { cms } from "@/lib/cms";
+
+export const GET = cms.adminHandler;
+export const POST = cms.adminHandler;
+```
 
 Image uploads need storage: a local directory during development or a Vercel Blob store when hosted. [Local Image Storage](../media/local-development.md)
 
@@ -116,9 +155,29 @@ try {
 
 Run it once with `node --env-file=.env.local scripts/seed.mjs`, or with `node scripts/seed.mjs` when `DATABASE_URL` is already set. If the site's `package.json` has no `"type": "module"`, Node warns that it reparsed `cms.ts` as an ES module. The warning is harmless.
 
-Sign in at `/admin`, open the homepage, and confirm **Publish** in each language. English goes live at `/` and Polish at `/pl`. Check their canonicals, language alternates, and the sitemap.
+Start the site with `npm run dev`. Sign in at `/admin`, open the homepage, and confirm **Publish** in each language. English goes live at `/` and Polish at `/pl`. Open both URLs in a signed-out window and check that `/sitemap.xml` lists both.
 
 Editors use **Save** for drafts. To show drafts in the real layout, wire up the preview route. [Page Preview](../publishing/page-preview.md)
+
+## Set the Document Language
+
+If your site uses a single `app/layout.tsx` with a fixed language, give CMS pages their own root layout. Move the catch-all page into `src/app/(site)/[[...cmsPath]]/` and the existing root layout into `src/app/(other)/layout.tsx`. Place other HTML pages, including `admin`, under `(other)` so they keep their layout. The group names leave URLs unchanged. [Next.js Root Layouts](https://nextjs.org/docs/app/api-reference/file-conventions/layout#root-layout)
+
+In `src/app/(site)/[[...cmsPath]]/layout.tsx`, use the locale prefix when present. Keep the styles, wrappers, and providers your public pages rely on.
+
+```tsx
+import { cms } from "@/lib/cms";
+
+export default async function Layout({ children, params }: LayoutProps<"/[[...cmsPath]]">) {
+  const { cmsPath } = await params;
+  const locale = cms.config.locales.find((code) => code === cmsPath?.[0]);
+  return (
+    <html lang={locale ?? cms.config.defaultLocale}>
+      <body>{children}</body>
+    </html>
+  );
+}
+```
 
 ## Name Pages in the Editor
 

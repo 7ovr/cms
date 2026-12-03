@@ -16,8 +16,7 @@
     "dist",
     "fonts",
     "migrations",
-    "docs",
-    "spec"
+    "docs"
   ],
   "type": "module",
   "exports": {

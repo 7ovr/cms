@@ -1,7 +1,31 @@
-# Editor Catalog
+# Pages and Posts
 
-The signed-in collection list includes unpublished pages and posts. Its catalog response includes draft and live revisions for each language. The Posts table uses them to show an overall publication status. Catalog and draft responses are private and uncached.
+Use `pages` for routes you create and maintain. Clients can edit the fields and translations on those pages. Use `posts` for entries clients can create themselves, such as journal articles.
 
-## Acceptance Test
+## Add a Blog
 
-Save a Polish post draft and check its public URL returns 404. Publish it, then edit and save both languages. In the catalog response, Polish has a newer draft revision than its live revision and English has only a draft revision. A signed-out catalog request returns 401.
+In your `createCms` configuration, add a post model alongside `pages`:
+
+```ts
+posts: {
+  article: {
+    title: { type: "text", localized: true, required: true },
+    body: { type: "text", localized: true, format: "markdown" },
+  },
+},
+```
+
+In **Posts**, choose **Create Post**, fill in the title, path, and body, then save or publish the translation. **Unpublish** takes one translation offline. Moving a post to **Trash** removes the entry from the collection; open **Trash** to restore it.
+
+## Show Posts on the Site
+
+If your catch-all route serves both pages and posts, call `await cms.resolve(params)` and render the component for the returned `kind` and `model`. The homepage-only `cms.read(params, "pages", "home")` example returns 404 for a post.
+
+To build an index for a site with one post model, load its published paths and read the articles. Each result includes the public URL and locale.
+
+```ts
+const paths = await cms.paths("posts");
+const articles = await Promise.all(paths.map((path) => cms.read(path, "posts", "article")));
+```
+
+Filter by the listing's language and link to each article's `pathname`. Reserve the listing's own route in `reservedPaths`. [Public Path Uniqueness](../routing/public-urls.md#public-path-uniqueness)

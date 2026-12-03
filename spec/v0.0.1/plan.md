@@ -15,11 +15,11 @@ Ship one TypeScript ESM package for developer-owned Next.js sites. The host defi
 | Access and media | Check sessions and request origins on the server. Validate uploads, localize alt text, and retain images referenced by history.                                                      |
 | Delivery         | Public pages, listings, sitemap, and language alternates use published data. The host renders draft previews with its site components.                                               |
 
-[Behavioral Rules and Acceptance Tests](../../docs/README.md) / [Next.js Integration](../../docs/routing/next-integration.md)
+[CMS Documentation](../../docs/README.md) / [Next.js Integration](../../docs/routing/next-integration.md)
 
 ## Verification
 
 - **Package**. CI installs the packed package in a clean consumer, checks types, and exercises the Next.js fixture against PostgreSQL.
 - **Tall Order kit**. The integration covers 21 public documents in English and Polish, plus the localized 404. Acceptance checks cover editing, private preview, publishing, and signed-out routes. The demo contact form is presentation-only.
-- **Before a hosted launch**. Verify a fresh install with the hosting manager's credentials. Rehearse restoring the database and media together. Rotate credentials and test old sessions on each deployment alias. [Backup and Restore](../../docs/development/backup-and-restore.md) / [Password Rotation](../../docs/auth/password-rotation.md)
-- **Public npm release**. Publish the tested tarball and verify installation from a clean project. [Publish to npm](../../docs/distribution/package-visibility.md)
+- **Before a hosted launch**. Verify a fresh install with the hosting manager's credentials. Rehearse restoring the database and media together. Rotate credentials and test old sessions on each deployment alias. [Backup and Restore](../../docs/operations/backup-and-restore.md) / [Password Rotation](../../docs/auth/editor-access.md#rotate-the-password)
+- **Public npm release**. Publish the tested tarball and verify installation from a clean project. [Publish to npm](../../maintainers/npm-release.md)

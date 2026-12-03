@@ -35,10 +35,6 @@ questions: {
 },
 ```
 
-## Acceptance Test
-
-Change the label of a populated field and verify the editor shows the new label with the original value.
-
 ## Links to Pages and Posts
 
 Use `{ type: "link" }` to pick a published page or post by title or path in the editing language. The stable reference follows the target's current published URL. Resolve it with `await cms.linkHref(value, locale)` and omit the link if it returns `undefined`. Typed URLs still work. Set `localized: true` to choose different destinations by language.
