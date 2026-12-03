@@ -1,8 +1,6 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
-<p align="center">A headless CMS for Next.js sites.</p>
-
-You define the pages, routes, and fields in TypeScript. Your clients edit copy, replace images, manage posts, and publish each language when it’s ready.
+<p align="center">A headless CMS for Next.js sites. You define the pages, routes, and fields in TypeScript. Your clients edit copy, replace images, manage posts, and publish each language when it’s ready.</p>
 
 ## Configure the Site
 
