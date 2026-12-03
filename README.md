@@ -2,8 +2,6 @@
 
 A headless CMS you can embed in a Next.js site. Developers define the pages, routes, layouts, and editable fields in TypeScript. Clients edit copy, images, and translations, manage posts, and preview drafts before publishing.
 
-![Home page in the CMS editor, with its content sections, hero fields, and publication details](docs/admin/editor.png)
-
 ## Add It to a Site
 
 1. Install the latest public release with `npm i @7ovr/cms`. Before the first release, follow the [Local Install Instructions](docs/routing/next-integration.md#configure-the-site).
