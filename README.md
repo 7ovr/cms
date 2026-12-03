@@ -1,6 +1,6 @@
 # CMS
 
-A headless CMS for Webovr sites built with Next.js. Developers define the pages, routes, layouts, and editable fields in TypeScript. Clients edit copy, images, and translations, manage posts, and preview drafts before publishing.
+A headless CMS you can embed in a Next.js site. Developers define the pages, routes, layouts, and editable fields in TypeScript. Clients edit copy, images, and translations, manage posts, and preview drafts before publishing.
 
 ![Home page in the CMS editor, with its content sections, hero fields, and publication details](docs/admin/editor.png)
 

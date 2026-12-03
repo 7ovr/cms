@@ -2,7 +2,7 @@
 
 ## Product
 
-Build for Webovr's client handoff. The developer or coding agent owns fixed pages, routes, layouts, and field definitions. The client edits copy, images, and translations, and can create, edit, publish, and delete posts. Draft saves are manual. Preview shows the saved draft. Publishing requires confirmation.
+Design for a developer handing a Next.js site to a client. Webovr's workflow is one example. The developer or coding agent owns fixed pages, routes, layouts, and field definitions. The client edits copy, images, and translations, and can create, edit, publish, and delete posts. Draft saves are manual. Preview shows the saved draft. Publishing requires confirmation.
 
 Tie each feature to a site setup or editing task. Use Payload for architectural reference where it helps.
 
