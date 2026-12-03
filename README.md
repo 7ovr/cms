@@ -1,6 +1,8 @@
-# CMS
+<img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" />
 
-A headless CMS you can embed in a Next.js site. Developers define the pages, routes, layouts, and editable fields in TypeScript. Clients edit copy, images, and translations, manage posts, and preview drafts before publishing.
+# 7Ovr CMS
+
+A headless CMS for Next.js sites. Define the pages, routes, layouts, and editable fields in TypeScript. Give clients a place to edit copy, replace images, manage posts, and preview each translation before publishing.
 
 ## Add It to a Site
 
