@@ -1,8 +1,8 @@
 # Publish to npm
 
-Publish `@7ovr/cms` from a clean checkout of the release commit. The GitHub repository can stay private. Use Node.js 26, pnpm, and a personal npm account with 2FA and publish access to the `7ovr` organization.
+Publish `@7ovr/cms` manually from the release commit on `master`. Use Node.js 26, pnpm, and a personal npm account with 2FA and publish access to the `7ovr` organization.
 
-1. Set a new version in `package.json` for each release. The first is `0.0.1`. Commit the version and release changes, verify CI passed for that commit, and check that `git status --short` is empty.
+1. Include the new `package.json` version in `develop`. Merge the release pull request from `develop` into `master` using a merge commit to preserve their shared history. Check out the merged commit, verify CI passed for it, and confirm `git status --short` is empty.
 2. Run `pnpm install --frozen-lockfile`, then `npm pack`. This builds the package and prints the tarball name. Use that filename in the commands below.
 3. Inspect the archive with `tar -tf 7ovr-cms-0.0.1.tgz`. Check the compiled entry points, migrations, docs, `LICENSE`, `THIRD_PARTY_NOTICES`, and `fonts/license.txt`. Install the tarball by absolute path in a clean Next.js test site and run `npx cms-migrate` against a disposable PostgreSQL database.
 4. Run `npm login --registry=https://registry.npmjs.org`, then `npm whoami --registry=https://registry.npmjs.org` to check the publishing identity.
