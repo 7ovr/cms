@@ -1,7 +1,7 @@
 # Field Sections
 
-Set `section` on a field to group related controls in the Content tab. Use a nonempty label without surrounding whitespace. Unassigned fields appear under General. The editor lists sections in field declaration order. A scope with multiple sections shows a visible section list on desktop and a labeled select on mobile. Shared fields have their own section navigation. The SEO tab owns its dedicated fields.
+Set `section` on a top-level field to group Content controls. Use a trimmed, nonempty label. Unassigned fields go under General. Sections follow field declaration order. Multiple sections show as a list on desktop and a labeled select on mobile. Shared fields have their own sections. SEO fields appear in the SEO tab.
 
-Section changes preserve pending edits and the current selection carries across languages. Saving and publishing apply to the entire scope. A failed validation opens the section containing the field that needs attention.
+Switching sections preserves edits. The selection carries across languages. Save applies across sections, and publishing validates the entire selected scope.
 
-To verify, edit a field, switch sections, and save. Reopen the draft and check both sections. Leave a required field empty, switch sections, and publish. The editor should bring the missing field into focus.
+To verify, edit across sections and reopen the saved draft. Try publishing with a required field missing in another section and check that the editor focuses it.

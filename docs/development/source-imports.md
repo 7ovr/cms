@@ -1,5 +1,5 @@
 # Source Imports
 
-Use `@/` for modules inside `src`, including type imports and lazy components. For example, import `Button` from `@/admin/ui/button`. Use public package names for external dependencies. Tests that exercise the compiled package load its published entry points or built files.
+Use `@/` for internal imports under `src`, including types and lazy components. Use external package names for dependencies. Tests of built artifacts use compiled files or published entry points.
 
-TypeScript resolves the alias against `src`. The package build converts it to relative ESM paths in JavaScript and declarations. A consuming website can use its own alias settings.
+TypeScript resolves `@/` against `src`. The build rewrites the alias in ESM and declarations so sites can use their own aliases.

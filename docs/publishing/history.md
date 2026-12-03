@@ -1,13 +1,7 @@
-# Publication history
+# Publication History
 
-## Rule
+Write the immutable publication snapshot and update its live pointer in one database transaction.
 
-Commit an immutable snapshot and its live pointer in one database transaction per publication.
+## Acceptance Test
 
-## Why
-
-History must match what visitors could read.
-
-## Acceptance test
-
-Fail the transaction before commit and verify neither history nor public content changed.
+Fail the transaction before commit and verify history and live content stay intact.

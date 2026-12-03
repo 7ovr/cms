@@ -1,13 +1,7 @@
-# Restore as draft
+# Restore as Draft
 
-## Rule
+Restore a history snapshot into a new draft revision of the same scope. The current publication stays live while you review it.
 
-Copy a prior snapshot into a new draft revision of the same scope.
+## Acceptance Test
 
-## Why
-
-Editors can inspect restored content before publishing it.
-
-## Acceptance test
-
-Publish A and B, restore A, and verify that B stays public.
+Publish A and B, restore A, and verify B stays live.

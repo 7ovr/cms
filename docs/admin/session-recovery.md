@@ -1,7 +1,7 @@
 # Session Recovery
 
-When a session expires during editing, keep pending changes in the open editor. Prompt for the shared password again. After successful sign-in the editor can save the pending changes against the original revision.
+If a session expires during editing, sign in again in the same tab. Pending changes stay in the open editor and can be saved against their original revision.
 
 ## Acceptance Test
 
-Edit a title, expire the session, and save. Sign in again in the same tab. Verify the typed title survives, save it, and reopen the draft.
+Edit a title, expire the session, and select Save. Sign in again, save the preserved edit, and reopen the draft.

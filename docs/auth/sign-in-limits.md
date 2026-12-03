@@ -1,9 +1,7 @@
 # Sign-In Limits
 
-## Rule
-
-Allow up to 60 password checks per site per minute. On Vercel, also allow up to 10 per forwarded client address per minute. Store counters in the site's PostgreSQL database so all instances share the limits. Read the platform-provided address only inside a Vercel deployment. [Vercel Request Headers](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for)
+PostgreSQL enforces 60 password checks per site per minute across instances. On Vercel it also enforces 10 per client address per minute, using the platform's `x-vercel-forwarded-for` header. [Vercel Request Headers](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for)
 
 ## Acceptance Test
 
-Exhaust a client's allowance against one instance and verify that a second instance returns 429. Exhaust the site allowance and try another address. A fresh window permits sign-in again.
+Exhaust a client's limit on one instance and check for 429 on another. Exhaust the site limit and try a new address. Check that the next window permits sign-in.

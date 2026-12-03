@@ -1,15 +1,9 @@
-# Password rotation
+# Password Rotation
 
-## Rule
+Set a new `CMS_ADMIN_PASSWORD_HASH` and redeploy to the canonical editor origin. Session signatures depend on both the hash and the session secret. Keep preview credentials, origin, and database separate, and enforce the production origin on deployment aliases.
 
-Reject existing sessions when the hosting manager rotates the password. Apply the production access policy to deployment aliases as well.
+To roll back code, redeploy it with current credentials. An old deployment can still carry the old credential settings.
 
-Set a fresh password hash and redeploy to the canonical origin. The session signing key depends on both the hash and the session secret. Each protected request checks the signed cookie and database session. Keep preview credentials, origin, and database separate. Rolling back to an old deployment restores its credential settings. Redeploy the desired code with the current credentials when rolling back a code change.
+## Acceptance Test
 
-## Why
-
-A removed editor may already have an active session.
-
-## Acceptance test
-
-Rotate the credential with two browsers signed in. Check both sessions and the old deployment URL.
+Rotate the password with two browsers signed in. Verify both sessions and the old deployment URL reject access.

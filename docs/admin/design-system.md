@@ -1,28 +1,14 @@
 # Admin Design System
 
-Design around the editor's task: select a document and language, find the section that appears on the website, edit it, preview it, and publish that translation.
+Use components from `src/admin/ui` and semantic HTML for headings, forms, landmarks, and the preview iframe. The admin stylesheet supplies tokens to the root and portals.
 
-| Decision   | Rule                                                                                                                                                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Controls   | Compose the shadcn Base UI components in `src/admin/ui`. Keep semantic HTML for headings, forms, landmarks and the preview iframe.                                                                                                                     |
-| Hierarchy  | The document title identifies the work. The selected language scopes the edits. Publish names that language. Save draft is secondary. Shared fields have a separate publish action.                                                                    |
-| Navigation | Content, SEO, Preview and History represent different tasks. Inside Content, show configured sections directly on desktop and use one labeled select on mobile. Hide section navigation for a single section.                                          |
-| Color      | Use neutral surfaces, dark text and a visible focus ring. Warning marks a draft or pending edit, info marks a changed publication, success marks published content, and destructive marks an error. Pair color with text or an accessible state label. |
-| Density    | Group labels with their fields. Keep a readable single column for editing, with publication details alongside when space allows. Allow section names to wrap onto additional rows. Keep touch controls at least 44 pixels tall.                        |
-| Ownership  | The package stylesheet supplies the tokens to both the admin root and its portals. The host renders the real website in the preview.                                                                                                                   |
+- **Hierarchy.** Lead with the document title and active language. Make Publish primary and name its language. Use secondary buttons for Save and supporting actions, default buttons for standalone actions, and ghost buttons for low-emphasis controls. Use visible text on publishing buttons and accessible names on compact preview controls.
+- **Layout.** Keep Content, SEO, Preview, and History separate. Edit in one column, with publication details alongside when space allows. Let section names wrap and keep touch controls at least 44px tall. See [Field Sections](field-sections.md).
+- **States.** Use neutral surfaces, dark text, visible focus, and square corners throughout. Use secondary badges for languages and publication states. Pair status text with colored icons. Use warning for drafts or pending edits, info for changed publications, success for published, and destructive for errors.
+- **Feedback.** Use shadcn Empty for empty results and recoverable failures. Put recovery beside the message and validation beside the field.
+- **Type and branding.** Use Geist Medium for headings, Geist for interface text, and Geist Mono for shortcuts and technical values. Set collection and document titles on the same fluid 24–30px scale. Show the site logo with the site name as its accessible label. Default to the 7Ovr mark. Align sign-in controls and leave 4px between labels and inputs.
+- **Field copy.** Use short model keys and title-case labels. Put placement or input guidance in the field's `help`.
 
 ## Acceptance Test
 
-Use square corners throughout the admin, including popups. Present empty results and recoverable failures with shadcn Empty. Explain what happened and place the relevant recovery action beside the message. Keep field validation attached to its input.
-
-Show the site logo on its own, using the site name as its accessible label. Align sign-in controls on one edge and keep vertical labels 4px from their inputs. The 7Ovr mark is the default. Set headings in Geist Medium, interface text in Geist, and keyboard shortcuts and technical values in Geist Mono. The package ships the fonts with the admin stylesheet.
-
-Use the same fluid title style for collection and document headings, from 24px on narrow screens to 30px on wide screens. Card headings introduce tasks, field labels name inputs, and helper text explains a consequence or constraint. Use icons with visible text for publishing actions and accessible names for compact preview controls.
-
-Open a document with multiple sections. Switch sections, edit a field, and change back. Verify the unsaved marker and recover the field by its section name. Repeat at a phone width with the labeled select. Tab through the controls, preview the saved draft, then publish one translation and verify the other language's page stays intact.
-
-Use the default button for primary and standalone actions, secondary for supporting actions, and ghost for low-emphasis controls. The admin button has no outline variant.
-
-Use secondary badges for languages and publication states. Pair each publication label with a colored icon so the state is readable without color.
-
-Use short, descriptive model keys such as `home`. Keep field labels short and in title case. Put placement instructions in the field's `help` text.
+Switch sections with pending edits at desktop and phone widths, then return to the edited field. Check the unsaved marker and keyboard navigation. Preview the saved draft and publish one translation. Verify the other language stays live with its previous content.

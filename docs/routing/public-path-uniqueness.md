@@ -1,13 +1,7 @@
-# Public path uniqueness
+# Public Path Uniqueness
 
-## Rule
+The CMS validates the final public URL across pages, posts, reserved host paths, and locale prefixes. List host-owned routes and asset prefixes in `reservedPaths`.
 
-Validate the final public path across all entry types, reserved application paths, and configured locale prefixes.
+## Acceptance Test
 
-## Why
-
-A URL must resolve unambiguously.
-
-## Acceptance test
-
-Reject a new language prefix that conflicts with a live page.
+Reject a duplicate public path and a locale prefix that collides with a live page.

@@ -1,13 +1,7 @@
-# Supported locales
+# Supported Locales
 
-## Rule
+Set `locales` to a nonempty list of unique canonical locale codes. The database uses the code as the translation key.
 
-Each installation declares a nonempty list of unique canonical locale codes. Store translations by locale code.
+## Acceptance Test
 
-## Why
-
-A site can add languages without changing its database schema.
-
-## Acceptance test
-
-Add a third locale and save a translation using the existing schema. Reject duplicate locale codes.
+Add a third locale and save a translation without a migration. Check that duplicate codes are rejected.

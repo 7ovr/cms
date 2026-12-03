@@ -1,13 +1,7 @@
-# Shared field publishing
+# Shared Field Publishing
 
-## Rule
+Use **Publish shared fields** to update shared values across published translations. Publish required shared fields before publishing the first translation.
 
-Publish shared fields independently and refresh every published translation using them.
+## Acceptance Test
 
-## Why
-
-A shared price has one live value across the site.
-
-## Acceptance test
-
-Publish a price while another language has draft copy. Verify only the price changes in that language.
+Publish a shared price while another language has draft copy. Only its live price should change.

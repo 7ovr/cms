@@ -1,7 +1,7 @@
 # Testable Code
 
-Give each operation explicit inputs and a result or state change a test can observe. Keep validation independent of infrastructure. Test persistence against a disposable database and exercise external integrations through a controlled service boundary.
+Give operations explicit inputs and observable results. Keep validation independent of infrastructure. Use a disposable database for persistence tests and controlled boundaries for external services.
 
 ## Acceptance Test
 
-Exercise the behavior through its normal entry point with controlled inputs. Assert the returned value or persisted change.
+Exercise the normal entry point with controlled inputs and assert the result or stored change.

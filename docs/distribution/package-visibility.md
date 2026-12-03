@@ -1,13 +1,7 @@
-# Package visibility
+# Package Visibility
 
-## Rule
+Keep the source in the private `7ovr/cms` repository and distribute releases as the public npm package `@7ovr/cms`.
 
-Maintain the TypeScript source in a private 7ovr/cms repository. Distribute releases as the public scoped npm package @7ovr/cms.
+## Acceptance Test
 
-## Why
-
-Client deployments can install releases without access to the development repository.
-
-## Acceptance test
-
-Install a released version into a clean project without private registry credentials.
+Install a published version in a clean project without private registry credentials.

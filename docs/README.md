@@ -1,47 +1,31 @@
-# Behavioral rules
+# CMS Documentation
 
-Each file describes one rule and its acceptance test.
+Connect your site with the [Next.js Integration Guide](routing/next-integration.md).
 
-- [Admin Component Library](admin/component-library.md)
-- [Admin Design System](admin/design-system.md)
-- [Text Separators](admin/text-separators.md)
-- [Development Database](development/database.md)
-- [Source Imports](development/source-imports.md)
-- [Field Sections](admin/field-sections.md)
-- [Field Labels and Help](admin/field-presentation.md)
-- [Session Recovery](admin/session-recovery.md)
-- [Publication Refresh](publishing/publication-refresh.md)
-- [Local Image Storage](media/local-development.md)
-- [Page Preview](publishing/page-preview.md)
-- [Read Published Content by Path](publishing/read-by-path.md)
-- [Next.js Integration](routing/next-integration.md)
-- [Host-Rendered Pages](publishing/host-rendered-pages.md)
-- [Route Configuration Changes](routing/configuration-changes.md)
-- [Withdraw a Translation](publishing/withdraw-translation.md)
+## Configure Content and Routes
+
+- [Field Labels and Help](admin/field-presentation.md) / [Field Sections](admin/field-sections.md)
+- [Supported Locales](localization/supported-locales.md) / [Default Locale](localization/default-locale.md) / [Default Locale URL Prefix](localization/default-locale-url-prefix.md)
+- [Read Published Content by Path](publishing/read-by-path.md) / [Host-Rendered Pages](publishing/host-rendered-pages.md)
+- [Public Path Uniqueness](routing/public-path-uniqueness.md) / [Route Configuration Changes](routing/configuration-changes.md) / [Renamed Slugs](routing/renamed-slugs.md)
+- [Missing Translations](localization/missing-translations.md) / [Published SEO Links](routing/published-seo-links.md)
+
+## Edit and Publish
+
+- [Editor Catalog](publishing/editor-catalog.md) / [Page Preview](publishing/page-preview.md)
+- [Independent Translation Publishing](publishing/independent-translations.md) / [Shared Field Publishing](publishing/shared-fields.md) / [Publication Refresh](publishing/publication-refresh.md)
+- [Publication History](publishing/history.md) / [Restore as Draft](publishing/restore-as-draft.md) / [Withdraw a Translation](publishing/withdraw-translation.md)
+- [Stale Edits](publishing/stale-edits.md) / [Session Recovery](admin/session-recovery.md)
+- [Image Uploads](media/image-uploads.md) / [Image Alt Text](media/image-alt-text.md) / [Media Retention](media/history-retention.md)
+
+## Run a Site
+
+- [Package Visibility](distribution/package-visibility.md) / [Development Database](development/database.md) / [Local Image Storage](media/local-development.md)
+- [Shared Editor Password](auth/shared-password.md) / [Sign-In Limits](auth/sign-in-limits.md) / [Password Rotation](auth/password-rotation.md)
 - [Back Up and Restore a Site](development/backup-and-restore.md)
 
-- [Test Location](development/test-location.md)
-- [File Naming](development/file-naming.md)
-- [Code Clarity](development/code-clarity.md)
-- [Testable Code](development/testable-code.md)
+## Work on the CMS
 
-- [Package Visibility](distribution/package-visibility.md)
-- [Supported Locales](localization/supported-locales.md)
-- [Default Locale](localization/default-locale.md)
-- [Default Locale URL Prefix](localization/default-locale-url-prefix.md)
-- [Missing Translations](localization/missing-translations.md)
-- [Public Path Uniqueness](routing/public-path-uniqueness.md)
-- [Renamed Slugs](routing/renamed-slugs.md)
-- [Published SEO Links](routing/published-seo-links.md)
-- [Independent Translation Publishing](publishing/independent-translations.md)
-- [Shared Field Publishing](publishing/shared-fields.md)
-- [Stale Edits](publishing/stale-edits.md)
-- [Publication History](publishing/history.md)
-- [Editor Catalog](publishing/editor-catalog.md)
-- [Restore as Draft](publishing/restore-as-draft.md)
-- [Shared Editor Password](auth/shared-password.md)
-- [Sign-In Limits](auth/sign-in-limits.md)
-- [Image Uploads](media/image-uploads.md)
-- [Image Alt Text](media/image-alt-text.md)
-- [Password Rotation](auth/password-rotation.md)
-- [Media Retention](media/history-retention.md)
+- [Admin Design System](admin/design-system.md) / [Admin Component Library](admin/component-library.md) / [Text Separators](admin/text-separators.md)
+- [Source Imports](development/source-imports.md) / [File Naming](development/file-naming.md) / [Code Clarity](development/code-clarity.md)
+- [Test Location](development/test-location.md) / [Testable Code](development/testable-code.md)

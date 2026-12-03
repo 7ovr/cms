@@ -1,9 +1,9 @@
 # Withdraw a Translation
 
-Editors can withdraw post translations in the admin. Developers can withdraw a page translation from a server-side maintenance script using the store.
+Select **Unpublish** on a post. For a fixed page, run `store.unpublish(scope, expectedRevision)` in a server-side maintenance script and refresh the site's caches.
 
-Unpublishing one locale removes its public version. The draft and immutable publication history stay available. Remaining published locales keep their content and update their alternate links. The withdrawn URL drops out of the sitemap.
+The draft and history remain available. The withdrawn URL drops out of the sitemap and the remaining languages' alternates.
 
 ## Acceptance Test
 
-Publish the same entry in two languages. Withdraw one translation, check its URL and sitemap, then republish it from the saved draft.
+Publish two languages, withdraw one, and check its URL, the sitemap, and the remaining alternates. Republish from its saved draft.

@@ -1,13 +1,7 @@
-# Default locale
+# Default Locale
 
-## Rule
+Set `defaultLocale` to one of the configured `locales`.
 
-Each site selects one configured language as its default.
+## Acceptance Test
 
-## Why
-
-Different clients serve different primary audiences.
-
-## Acceptance test
-
-Accept English as default on a Polish and English site. Reject a default absent from the locale list.
+Accept `en` with `locales: ["pl", "en"]`. Reject a default outside that list.

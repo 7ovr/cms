@@ -1,13 +1,7 @@
-# Media retention
+# Media Retention
 
-## Rule
+Retain uploaded files referenced by publication history so restored drafts can still render them.
 
-Retain uploaded files referenced by published snapshots.
+## Acceptance Test
 
-## Why
-
-An older revision should still render when restored.
-
-## Acceptance test
-
-Replace a cover photo, restore the earlier revision, and verify the original file remains available.
+Replace a cover photo, restore the earlier revision, and open the original image.

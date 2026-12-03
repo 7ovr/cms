@@ -1,9 +1,7 @@
 # Image Alt Text
 
-## Rule
-
-Keep alt text on the content field so each use of a file can describe it in context. Declare the image field as localized when translations need their own descriptions. Publication requires nonblank alt text unless the image is marked decorative.
+Store alt text on each image field value. Set `localized: true` for descriptions that vary by language. Publish requires nonblank alt text or the decorative flag.
 
 ## Acceptance Test
 
-Publish two translations with the same file ID and distinct alt text. An incomplete description may be saved as a draft. Publishing that draft requires alt text or a decorative flag.
+Publish two translations using the same file ID with distinct descriptions. Save a draft with blank alt text and verify it can publish once marked decorative.

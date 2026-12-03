@@ -1,30 +1,21 @@
 # Repository Conventions
 
+## Product
+
+Build for Webovr's client handoff. The developer or coding agent owns fixed pages, routes, layouts, and field definitions. The client edits copy, images, and translations, and can create, edit, publish, and delete posts. Draft saves are manual. Preview shows the saved draft. Publishing requires confirmation.
+
+Tie each feature to a site setup or editing task. Use Payload for architectural reference where it helps.
+
 ## Code and Tests
 
-For admin reviews, use [Vercel React Best Practices](.agents/skills/vercel-react-best-practices/SKILL.md) and [Vercel Composition Patterns](.agents/skills/vercel-composition-patterns/SKILL.md). Tie findings to a specific editor workflow or measurable cost.
+- Build admin controls with the shadcn/ui Base UI preset. Follow the [Shadcn Skill](.agents/skills/shadcn/SKILL.md) and [Admin Design System](docs/admin/design-system.md).
+- Review admin code against an editor workflow or measurable cost. Use [Vercel React Best Practices](.agents/skills/vercel-react-best-practices/SKILL.md) and [Vercel Composition Patterns](.agents/skills/vercel-composition-patterns/SKILL.md).
+- Import internal TypeScript modules through `@/`. Use lowercase kebab-case filenames except where tools require a name like `README.md`. [Source Imports](docs/development/source-imports.md) / [File Naming](docs/development/file-naming.md)
+- Keep code free of comments. Use descriptive names and put design rationale in the relevant rule. [Code Clarity](docs/development/code-clarity.md)
+- Give operations explicit inputs and observable results. Isolate external services. Pair each module with a test beside it, such as `routing.ts` and `routing.test.mjs`. [Testable Code](docs/development/testable-code.md) / [Test Location](docs/development/test-location.md)
 
-- Build admin controls from the shadcn/ui Base UI preset. Use the [Shadcn Skill](.agents/skills/shadcn/SKILL.md) and follow the [Admin Design System](docs/admin/design-system.md).
-- Use `@/` for internal TypeScript source imports. [Source Imports](docs/development/source-imports.md)
+## Writing and Commits
 
-- Place each test beside the file it exercises. Match the module name, as in `routing.ts` and `routing.test.mjs`. [Test Location](docs/development/test-location.md)
-- Use lowercase kebab-case for file and directory names. Preserve required names such as `CLAUDE.md` and `README.md`. [File Naming](docs/development/file-naming.md)
-- Write code without comments. Use descriptive names and clear control flow. Move design rationale into the relevant rule document. [Code Clarity](docs/development/code-clarity.md)
-- Write testable code. Give each operation explicit inputs and observable results. Keep external services at boundaries that tests can exercise. [Testable Code](docs/development/testable-code.md)
+Use CMS or Content Management System in prose and `@7ovr/cms` in commands and imports. Use title case for documentation link labels. Separate items with slashes or visual dividers. Avoid em dashes throughout the repository. [Text Separators](docs/admin/text-separators.md)
 
-## Commit Messages
-
-Always use Conventional Commits. Write the subject as `type: description` or
-`type(scope): description`. Use a clear, concise description in the imperative
-mood. Never use em dashes in the subject, body, or footer.
-
-Example: `docs: document commit conventions`
-
-Never use em dashes in any repository file.
-
-## Documentation
-
-Use slashes or visual separators between items. Avoid dots as separators. [Text Separators](docs/admin/text-separators.md)
-
-Use title case for documentation link labels. Refer to the project as CMS or
-Content Management System. Use the exact package name in install commands and imports.
+Use Conventional Commits with an imperative subject, such as `docs: shorten setup` or `fix(admin): align controls`.

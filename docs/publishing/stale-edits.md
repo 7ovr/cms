@@ -1,13 +1,7 @@
-# Stale edits
+# Stale Edits
 
-## Rule
+Draft saves, restores, and publication require the expected revision. When a change conflicts, the editor reloads the newest draft, carries over independent edits, and asks which value to keep for overlaps.
 
-Require the expected revision for draft saves, restores, and publication.
+## Acceptance Test
 
-## Why
-
-A stale browser tab can otherwise overwrite a newer edit.
-
-## Acceptance test
-
-Submit two edits against the same revision. Return a conflict for the second. Recover the pending changes on top of the newest draft. Keep independent edits automatically and let the editor choose which value to keep for overlapping fields. Save and reopen the merged draft.
+Save from one of two tabs on the same revision. Try saving from the other, resolve the conflict, and reopen the saved draft to verify the merge.

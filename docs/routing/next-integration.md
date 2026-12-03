@@ -2,9 +2,11 @@
 
 ## Configure the Site
 
-1. Install the CMS package in a Next.js App Router project. During local package development, run `pnpm pack` in the CMS checkout and `pnpm add <path-to-tarball>` in the site.
-2. Set `DATABASE_URL` to the site's PostgreSQL connection string and `SITE_URL` to its public origin, for example `http://localhost:3000` in development. Run `pnpm exec cms-migrate` from the site directory. The CLI accepts the shell environment or a local environment file.
-3. Export a server-side `cms` instance from `src/lib/cms.ts`. The same instance provides public reads, sitemap generation, and editor handlers.
+For this development build, run `pnpm pack` in the CMS checkout, then `pnpm add <path-to-tarball>` in your Next.js 16 App Router site. Once released, install with `pnpm add @7ovr/cms`.
+
+In an untracked `.env.local` or the deployment environment, set `DATABASE_URL` to the site's PostgreSQL connection string and `SITE_URL` to its canonical origin, such as `http://localhost:3000`. Run `pnpm exec cms-migrate` from the site.
+
+Create `src/lib/cms.ts`. This server module defines the site's fields and provides public reads and editor handlers.
 
 ```ts
 import { createCms } from "@7ovr/cms/next";
@@ -13,7 +15,7 @@ export const cms = createCms({
   locales: ["en", "pl"],
   defaultLocale: "en",
   pages: {
-    homepage: {
+    home: {
       title: { type: "text", localized: true, required: true },
       seoTitle: { type: "text", localized: true },
       seoDescription: { type: "text", localized: true },
@@ -22,31 +24,19 @@ export const cms = createCms({
 });
 ```
 
-Add the alias alongside the site's existing paths in `tsconfig.json`. A standalone Node script such as `scripts/seed.mjs` can import `../src/lib/cms.ts` directly.
-
-```json
-{
-  "compilerOptions": {
-    "paths": {
-      "@lib/cms": ["./src/lib/cms.ts"]
-    }
-  }
-}
-```
-
 ## Render a Published Page
 
-Create `src/app/[[...cmsPath]]/page.tsx`. Next.js generates the global `PageProps` type during `next dev`, `next build`, or `next typegen`.
+Create `src/app/[[...cmsPath]]/page.tsx`. Move the existing `src/app/page.tsx` layout and content into this route before removing that route file so the catch-all can serve `/`. Next.js generates `PageProps` during `next dev`, `next build`, or `next typegen`.
 
 ```tsx
-import { cms } from "@lib/cms";
+import { cms } from "../../lib/cms";
 
 type Props = PageProps<"/[[...cmsPath]]">;
 
 export const generateStaticParams = cms.staticParams;
 
 export async function generateMetadata({ params }: Props) {
-  const { content, alternates } = await cms.read(params, "pages", "homepage");
+  const { content, alternates } = await cms.read(params, "pages", "home");
   return {
     title: content.seoTitle || content.title,
     description: content.seoDescription,
@@ -55,41 +45,47 @@ export async function generateMetadata({ params }: Props) {
 }
 
 export default async function Page({ params }: Props) {
-  const { content } = await cms.read(params, "pages", "homepage");
+  const { content } = await cms.read(params, "pages", "home");
   return <h1>{content.title}</h1>;
 }
 ```
 
-The route params select the public URL and translation. The collection and model select the expected fields. The adapter shares reads of the same pathname and model within a server render, including reads from `generateMetadata`. You can also pass a literal pathname, such as `cms.read("/pl", "pages", "homepage")`.
+`cms.read` accepts route params or a literal URL pathname. Reads for the same path and model share work within a server render. Missing translations and model mismatches return 404. Use `cms.resolve(params)` to dispatch multiple models by `kind` and `model`, and `cms.paths("posts")` for blog listings. Set `<html lang>` from the resolved locale. [Read Published Content by Path](../publishing/read-by-path.md)
 
-For several models sharing the catch-all route, call `cms.resolve(params)` and switch on its `kind` and `model` to render your own components. Use `cms.paths("posts")` for a blog listing. For a page served by a Next.js route, define it under pages and list its name in hostPages. [Host-Rendered Pages](../publishing/host-rendered-pages.md)
-
-Mount the publication proxy alongside the app in `src/proxy.ts`. If the site already has a proxy, compose its logic with the CMS redirect check. [Route Configuration Changes](configuration-changes.md)
-
-```ts
-import { cms } from "@lib/cms";
-
-export const proxy = cms.proxy;
-```
+Export `cms.proxy` as `proxy` from `src/proxy.ts`, or compose it with an existing proxy. It handles published redirects and preserves query strings. In `src/app/sitemap.ts`, export `cms.sitemap` as the default for a CMS-only sitemap. [Public Path Uniqueness](public-path-uniqueness.md) / [Host-Rendered Pages](../publishing/host-rendered-pages.md)
 
 ## Publish the First Translation
 
-Set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET`. The editor uses `SITE_URL` unless you supply a separate `CMS_ORIGIN`. Run `pnpm exec cms-credentials` once to generate the editor password, its hash, and a session secret. Keep the password in a password manager and the two environment assignments in your hosting settings or untracked `.env.local`. For image uploads, set `CMS_LOCAL_MEDIA_DIRECTORY=.cms-media` on localhost or `BLOB_READ_WRITE_TOKEN` for hosted storage. When using local files, mount `cms.readLocalMedia(id)` as GET at `/api/cms/media/[id]`. [Local Image Storage](../media/local-development.md)
+Run `pnpm exec cms-credentials` once. Save the generated password in a password manager and set `CMS_ADMIN_PASSWORD_HASH` and `BETTER_AUTH_SECRET` from its output. Use an untracked `.env.local` or the hosting secret store. The editor uses `SITE_URL` unless `CMS_ORIGIN` specifies a separate editor origin. [Local Image Storage](../media/local-development.md)
 
-Mount these files under `src/app`. Both route handlers import the same `cms` from `@lib/cms`.
+Mount these files under `src/app`. Import `cms` from your server module in each handler.
 
-| File                              | Contents                                                                                  |
-| --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `admin/page.tsx`                  | A page that imports `@7ovr/cms/admin.css` and renders `<Admin />` from `@7ovr/cms/admin`. |
-| `api/cms/auth/[...path]/route.ts` | `export const GET = cms.authHandler;` and `export const POST = cms.authHandler;`          |
-| `api/cms/edit/route.ts`           | `export const GET = cms.adminHandler;` and `export const POST = cms.adminHandler;`        |
+| File                              | Export                                                                                                                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin/page.tsx`                  | Render `<Admin />` from `@7ovr/cms/admin` and import `@7ovr/cms/admin.css`. Set `metadata.robots` to `{ index: false, follow: false }`. |
+| `api/cms/auth/[...path]/route.ts` | `GET` and `POST` as `cms.authHandler`                                                                                                   |
+| `api/cms/edit/route.ts`           | `GET` and `POST` as `cms.adminHandler`                                                                                                  |
 
-Export `metadata` with `robots: { index: false, follow: false }` from the admin server page or its layout. Set `<html lang>` to the resolved language in the public layout. To preview the saved draft in the site's real components, pass a host preview path to `<Admin>` and mount its server page. [Page Preview](../publishing/page-preview.md)
+On a fresh database, create the fixed homepage and set its paths in `scripts/seed.mjs`. Run it once with `node --env-file=.env.local scripts/seed.mjs`, or run `node scripts/seed.mjs` with `DATABASE_URL` already set.
 
-Use `<Admin pageNames="path" />` for short page names throughout the editor. The default-language path `/services` appears as **Services** and `/work/ferrow` appears as **Work / Ferrow**. Posts use their article titles.
+```js
+import { openStore } from "@7ovr/cms/postgres";
+import { cms } from "../src/lib/cms.ts";
 
-A client wrapper can pass a `pageNames({ model, path, locale })` function for custom names. The collection uses the interface language and an open document uses its editing language. Return `undefined` to use the usual document name.
+const store = openStore(cms.config, process.env.DATABASE_URL);
+try {
+  const entryId = await store.createEntry("pages", "home");
+  for (const [locale, title] of [
+    ["en", "Home"],
+    ["pl", "Strona główna"],
+  ]) {
+    await store.saveDraft({ entryId, locale }, 0, { path: "/", content: { title } });
+  }
+} finally {
+  await store.close();
+}
+```
 
-Create a homepage entry, set its English path to `/`, and publish it. On the same entry, select Polish, set its path to `/`, and publish the translation. This configuration serves English at `/` and Polish at `/pl`. Each page's metadata includes its own canonical URL and the published language alternatives.
+Sign in at `/admin`, open the homepage, and confirm **Publish** in each language. English goes live at `/` and Polish at `/pl`. Check their canonicals, language alternates, and sitemap. Use **Save** for drafts and wire the site preview to display them in the real layout. [Page Preview](../publishing/page-preview.md)
 
-A missing translation or a URL owned by a different model produces a 404. Publishing refreshes the root layout and sitemap. To serve a CMS-only sitemap, export `cms.sitemap` as the default from `app/sitemap.ts`.
+Use `<Admin pageNames="path" />` to label pages by path, such as **Work / Ferrow** for `/work/ferrow`. For custom names, a client wrapper can pass `pageNames({ model, path, locale })` and return `undefined` for the default. The collection uses the interface language and the document uses its editing language. Posts use article titles.

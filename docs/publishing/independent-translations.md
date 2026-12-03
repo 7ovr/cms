@@ -1,13 +1,7 @@
-# Independent translation publishing
+# Independent Translation Publishing
 
-## Rule
+Select **Publish** and confirm to make the current language live. Other languages keep their published content. Use **Save** to keep a draft.
 
-Publish only the selected locale's draft when publishing a translation.
+## Acceptance Test
 
-## Why
-
-Editors can release translations at different times.
-
-## Acceptance test
-
-Publish one locale and verify the other locale’s published values stay intact.
+Edit two translations, publish one, and verify the other live translation keeps its previous values.

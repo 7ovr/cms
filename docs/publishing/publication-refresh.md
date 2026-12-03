@@ -1,7 +1,9 @@
 # Publication Refresh
 
-Commit a publication before refreshing the site's cached pages. If refresh fails, return the committed revision and show the editor that a refresh is pending. Retrying the refresh must preserve the publication and its history.
+The refresh callback runs after the database commit. If refresh fails after publishing, use **Retry refresh** in the open editor. The publication is already saved. Retrying preserves drafts and history.
+
+The planned recovery flow also stores pending refreshes for publish, unpublish, and move-to-Trash in the same transaction as the change. This will allow a retry from the collection list after a reload or server restart.
 
 ## Acceptance Test
 
-Make the refresh callback fail after publish. Confirm the updated revision is live, retry the refresh, and save another edit against that revision. Check the history contains a single publication for the original edit.
+Fail the callback after publishing and retry. Verify the live page updates and history contains one publication. For persistent recovery, also test reopening the workspace and finishing an older retry while a newer refresh is pending.

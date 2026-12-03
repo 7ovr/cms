@@ -1,13 +1,7 @@
-# Missing translations
+# Missing Translations
 
-## Rule
+Unpublished translations return 404 and are omitted from language alternates and the sitemap.
 
-Return 404 for an unpublished translation and omit it from alternates and the sitemap.
+## Acceptance Test
 
-## Why
-
-Visitors should only reach translations that an editor has published.
-
-## Acceptance test
-
-Publish one locale while another is in draft and inspect both routes and the sitemap.
+Publish one language and save another as a draft. Request both URLs and check the alternates and sitemap.

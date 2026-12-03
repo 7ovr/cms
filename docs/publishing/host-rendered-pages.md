@@ -1,21 +1,20 @@
 # Host-Rendered Pages
 
-Define the model in pages and add its name to hostPages when the application owns the route. Editors create and edit it under Pages. Each host-rendered model has one document with shared fields and independent translations.
+Define the model under `pages` and add it to `hostPages` for a route owned by the application.
 
 ```ts
 hostPages: ["notFound"],
 pages: {
   notFound: {
     heading: { type: "text", localized: true, required: true },
-    homeLinkLabel: { type: "text", localized: true },
   },
-}
+},
 ```
 
-Once a translation is published, `await cms.readHostPage("notFound", locale)` returns its typed content. An unpublished translation returns null. A localized 404 component gets the locale from its host routing integration and supplies its own fallback copy. Host-rendered pages have no CMS-managed pathname or sitemap entry.
+Create its single entry with `store.createEntry("pages", "notFound")`. Editors find it under Pages. Render its typed published content with `await cms.readHostPage("notFound", locale)`. Use fallback copy if it returns `null`. Host-rendered pages have no CMS pathname or sitemap entry.
 
-For an App Router site that needs a translated 404 in the first HTML response, configure `cms.proxy(request, { onMissing })`. The handler can rewrite a missing CMS URL to the site's own localized error page with HTTP status 404. Reserve that internal route and all host-owned page and asset prefixes in the site configuration. Render the published page content in the error page, set the document language, and mark it `noindex`.
+For localized 404 HTML, use `cms.proxy(request, { onMissing })` to rewrite missing URLs to your error route with status 404. Add host-owned routes and asset prefixes to `reservedPaths`. Set the error page's document language and `noindex`.
 
 ## Acceptance Test
 
-Publish Polish copy and leave English in draft. Read both locales and check that only Polish returns content. Withdraw Polish and check that its draft and history remain available to the editor.
+Publish Polish and leave English in draft. Verify Polish returns content and English uses the fallback. Withdraw Polish and check its saved draft and history.
