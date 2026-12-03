@@ -1,7 +1,13 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
-<p align="center">A headless CMS for Next.js sites. You define the pages, routes, and fields in TypeScript. Your clients edit copy, replace images, manage posts, and publish each language when it’s ready.</p>
-<p align="center"><a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT License</a></p>
+<p align="center">A headless CMS for Next.js sites you build and hand over to clients.</p>
+<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT License</a></p>
+
+## How It Works
+
+**The developer owns the structure.** Build the page layouts in Next.js and define the editable fields in TypeScript. On a services page, for example, you can give the client a heading, description, and image to edit while keeping the route and layout fixed.
+
+**The client owns the content.** In `/admin`, edit those fields, save a draft, preview it on the site, and publish each language when it’s ready. If the site has a blog, the client can also create, edit, unpublish, and trash posts.
 
 ## Quick Start
 
