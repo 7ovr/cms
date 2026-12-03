@@ -17,7 +17,7 @@ Start with a Next.js 16 App Router site and PostgreSQL. The examples use `@/lib/
 npm i @7ovr/cms
 ```
 
-Before the first public release, install the [local tarball](docs/routing/next-integration.md#1-install-and-migrate). In the site's untracked `.env.local`, set `DATABASE_URL` to the PostgreSQL connection string and `SITE_URL` to the site's origin, such as `http://localhost:3000`. Run `npx cms-migrate` to create the CMS tables.
+In your site's `.env.local`, set `DATABASE_URL` to your PostgreSQL connection string and `SITE_URL` to your site's origin. Run `npx cms-migrate` to create the CMS tables.
 
 ### Configure Content
 
@@ -68,7 +68,7 @@ The guide also ships with the package at `node_modules/@7ovr/cms/docs/routing/ne
 
 ## Work on the CMS
 
-Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests. To try an unreleased build in a site, run `npm pack` here and `npm i <path-to-tarball>` in the site.
+Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests.
 
 [Contributor Docs](docs/README.md#work-on-the-cms) / [Publish to npm](docs/distribution/package-visibility.md)
 

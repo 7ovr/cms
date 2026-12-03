@@ -10,7 +10,7 @@ You need:
 
 ## 1. Install and Migrate
 
-Install the package with `npm i @7ovr/cms`. To test an unreleased build, run `pnpm install --frozen-lockfile` and `npm pack` in the CMS checkout, then `npm i <path-to-tarball>` in the site.
+Install the package with `npm i @7ovr/cms`.
 
 Set these variables in an untracked `.env.local` or the deployment environment:
 
