@@ -38,4 +38,3 @@ New to the CMS? Start with the [Next.js Integration Guide](routing/next-integrat
 - [Admin Design System](admin/design-system.md) / [Admin Component Library](admin/component-library.md) / [Text Separators](admin/text-separators.md)
 - [Source Imports](development/source-imports.md) / [File Naming](development/file-naming.md) / [Code Clarity](development/code-clarity.md)
 - [Test Location](development/test-location.md) / [Testable Code](development/testable-code.md)
-- [Publish to npm](distribution/package-visibility.md)

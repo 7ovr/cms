@@ -68,7 +68,7 @@ The route returns 404 until a translation is published. To go live, [mount the e
 
 Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests.
 
-[Contributor Docs](docs/README.md#work-on-the-cms) / [Publish to npm](docs/distribution/package-visibility.md)
+[Contributor Docs](docs/README.md#work-on-the-cms)
 
 ## License
 
