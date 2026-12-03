@@ -1,4 +1,4 @@
-# Local Image Storage
+# Image Storage
 
 For local development on a loopback origin such as `http://localhost:3000`, set `CMS_LOCAL_MEDIA_DIRECTORY` to a persistent directory. Use this mode with `BLOB_READ_WRITE_TOKEN` unset. With `openEditor`, pass `localMediaDirectory` and use `editor.readLocalMedia(id)`.
 

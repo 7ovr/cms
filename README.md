@@ -1,7 +1,7 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
 <p align="center">A headless CMS for Next.js sites you build and hand over to clients.</p>
-<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#quick-start">Quick Start</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/docs/routing/next-integration.md">Next.js Guide</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/docs/README.md">Documentation</a> / <a href="https://app.unpkg.com/@7ovr/cms/files/LICENSE">MIT</a></p>
+<p align="center"><a href="#how-it-works">How It Works</a> / <a href="#requirements">Requirements</a> / <a href="#quick-start">Quick Start</a> / <a href="https://unpkg.com/@7ovr/cms/dist/docs/routing/next-integration.html">Next.js Guide</a> / <a href="https://unpkg.com/@7ovr/cms/dist/docs/README.html">Documentation</a> / <a href="https://unpkg.com/@7ovr/cms/LICENSE">MIT</a></p>
 
 ## How It Works
 
@@ -9,9 +9,18 @@
 
 **The client owns the content.** In `/admin`, edit those fields, save a draft, preview it on the site, and publish each language when it’s ready. If the site has a blog, the client can also create, edit, unpublish, and trash posts.
 
+## Requirements
+
+| What you need                          | What it does                                                                                                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Next.js 16 App Router and React 19** | Run the site, editor, and API routes together on a Node.js host. Use HTTPS in production.                                                            |
+| **Node.js 22.18 or later**             | Run the TypeScript setup and seed scripts directly.                                                                                                  |
+| **PostgreSQL**                         | Store content, translations, publication history, and editor sessions. Set `DATABASE_URL` to your database connection string.                        |
+| **Image storage** (only for uploads)   | Use a public Vercel Blob store with `BLOB_READ_WRITE_TOKEN` on a hosted site. On localhost, use `CMS_LOCAL_MEDIA_DIRECTORY` to store images on disk. |
+
 ## Quick Start
 
-Start with a Next.js 16 App Router site, PostgreSQL, and Node.js 22.18 or later for the setup scripts. The examples use `@/lib/cms` for your site's CMS module and assume `@/*` maps to `./src/*`. Use your project's alias and layout.
+Install the CMS in your Next.js site. The examples use `@/lib/cms` for your site's CMS module and assume `@/*` maps to `./src/*`. Use your project's alias and layout.
 
 ```sh
 npm i @7ovr/cms
@@ -60,8 +69,8 @@ export default async function Page({ params }: Props) {
 }
 ```
 
-The route returns 404 until a translation is published. For redirects, a sitemap, and the editor, follow the [Next.js integration guide](https://app.unpkg.com/@7ovr/cms/files/docs/routing/next-integration.md). English then serves at `/` and Polish at `/pl`.
+The route returns 404 until a translation is published. For redirects, a sitemap, and the editor, follow the [Next.js integration guide](https://unpkg.com/@7ovr/cms/dist/docs/routing/next-integration.html). English then serves at `/` and Polish at `/pl`.
 
 ## License
 
-[MIT](https://app.unpkg.com/@7ovr/cms/files/LICENSE). Made by [7Ovr](https://7ovr.com/).
+[MIT](https://unpkg.com/@7ovr/cms/LICENSE). Made by [7Ovr](https://7ovr.com/).

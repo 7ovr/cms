@@ -2,11 +2,9 @@
 
 This guide takes a Next.js site from install to a published, bilingual homepage with a working editor.
 
-You need:
+Use a Next.js 16 App Router site with React 19, a Node.js host, and PostgreSQL. The seed script runs on Node.js 22.18 or later. For image uploads, configure [image storage](../media/local-development.md). See the [full requirements](../../README.md#requirements).
 
-- A Next.js 16 App Router site. Examples assume `@/*` maps to `./src/*` in `tsconfig.json`. If your app lives at the project root, omit `src/` from the file paths and use your site's import alias.
-- A PostgreSQL database.
-- Node.js 22.18 or later, which runs TypeScript files without a build step.
+Examples assume `@/*` maps to `./src/*` in `tsconfig.json`. If your app lives at the project root, omit `src/` from the file paths and use your site's import alias.
 
 ## 1. Install and Migrate
 
