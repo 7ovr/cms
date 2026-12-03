@@ -15,6 +15,7 @@
   "files": [
     "dist",
     "fonts",
+    "THIRD_PARTY_NOTICES",
     "migrations",
     "docs"
   ],
