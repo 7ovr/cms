@@ -1,14 +1,21 @@
 <p align="center"><img src="https://7ovr.com/apple-icon.png" alt="" width="56" height="56" /></p>
 <h1 align="center">7Ovr CMS</h1>
 <p align="center">A headless CMS for Next.js sites. You define the pages, routes, and fields in TypeScript. Your clients edit copy, replace images, manage posts, and publish each language when it’s ready.</p>
+<p align="center"><a href="docs/routing/next-integration.md">Next.js Guide</a> / <a href="docs/README.md">Documentation</a> / <a href="LICENSE">MIT License</a></p>
 
-## Configure the Site
+## Quick Start
 
-Start with a Next.js 16 App Router site and PostgreSQL. Install the public release with `npm i @7ovr/cms`, or install a local build with `npm i <path-to-tarball>`.
+Start with a Next.js 16 App Router site and PostgreSQL. The examples use `@/lib/cms` for your site's CMS module and assume `@/*` maps to `./src/*`. Use your project's alias and layout.
 
-In the site's untracked `.env.local`, set `DATABASE_URL` to the PostgreSQL connection string and `SITE_URL` to the site's origin, such as `http://localhost:3000`. Run `npx cms-migrate` to create the CMS tables.
+```sh
+npm i @7ovr/cms
+```
 
-Define the fields clients can edit in **`src/lib/cms.ts`**. This homepage has a heading and an optional search title in English and Polish.
+Before the first public release, install the [local tarball](docs/routing/next-integration.md#1-install-and-migrate). In the site's untracked `.env.local`, set `DATABASE_URL` to the PostgreSQL connection string and `SITE_URL` to the site's origin, such as `http://localhost:3000`. Run `npx cms-migrate` to create the CMS tables.
+
+### Configure Content
+
+Define the fields clients can edit in `src/lib/cms.ts`. This homepage has a required heading and an optional search title in English and Polish.
 
 ```ts
 import { createCms } from "@7ovr/cms/next";
@@ -25,12 +32,14 @@ export const cms = createCms({
 });
 ```
 
-## Render a Published Page
+Keep this file free of `@/` imports. Node scripts such as the seed script and `cms-routes` load it directly, and Node does not read TypeScript path aliases.
 
-Use **`src/app/[[...cmsPath]]/page.tsx`** for the public route. If you already have `src/app/page.tsx`, move its UI into this route so only one page handles `/`.
+### Render a Published Page
+
+Serve public pages from `src/app/[[...cmsPath]]/page.tsx`. If the site has `src/app/page.tsx`, move its UI into this route and delete it so only one route handles `/`.
 
 ```tsx
-import { cms } from "../../lib/cms";
+import { cms } from "@/lib/cms";
 
 type Props = PageProps<"/[[...cmsPath]]">;
 
@@ -47,14 +56,16 @@ export default async function Page({ params }: Props) {
 }
 ```
 
-**Make it live.** The route returns a 404 until its translation is published. Follow the [first publication walkthrough](docs/routing/next-integration.md#publish-the-first-translation) to generate editor credentials, mount the admin routes, and seed the homepage. In `/admin`, publish English at `/` and Polish at `/pl`.
+The route returns 404 until a translation is published. To go live, [mount the editor and publish the first translation](docs/routing/next-integration.md#4-mount-the-editor). English then serves at `/` and Polish at `/pl`.
 
-The full walkthrough also ships at `node_modules/@7ovr/cms/docs/routing/next-integration.md`.
+The guide also ships with the package at `node_modules/@7ovr/cms/docs/routing/next-integration.md`.
 
-## Work on the Package
+## Work on the CMS
 
-Use Node.js 26 and pnpm. After installing dependencies, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database for the database tests.
+Use Node.js 26 and pnpm. After `pnpm install`, run `pnpm hooks:install` and `pnpm test`. Set `CMS_TEST_DATABASE_URL` to a disposable PostgreSQL database to include the database tests. To try an unreleased build in a site, run `npm pack` here and `npm i <path-to-tarball>` in the site.
 
-[Documentation](docs/README.md) / [Publish to npm](docs/distribution/package-visibility.md)
+[Contributor Docs](docs/README.md#work-on-the-cms) / [Publish to npm](docs/distribution/package-visibility.md)
+
+## License
 
 The CMS uses the [MIT License](LICENSE). The bundled Geist fonts use the [SIL Open Font License](fonts/license.txt).
